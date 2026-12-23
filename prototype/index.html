@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Academic Advisor Agent</title>
+<meta name="claude:search" content="Interactive prototype of an AI academic advisor agent for a college, running on sample data. A student chats with the agent, which calls tools to read a transcript, search courses and check the timetable, and visibly handles a missing prerequisite and a timetable clash in a live agent trace beside a weekly timetable. An advisor view lets plans be approved or rejected, like a course-planning assistant or degree audit tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#141210,#f0ece6);
+--mute:light-dark(#5c5750,#a8a097);--line:light-dark(#d3cec6,#3a3530);--brick:light-dark(#c8371e,#ff6a4d);
+--brickbg:light-dark(#fbe9e5,#3a1d16);--ok:light-dark(#1d6b45,#5fcf95);--okbg:light-dark(#e3f1e9,#16301f);
+--soft:light-dark(#f3f1ed,#1c1a17);--chip:light-dark(#efece7,#2b2723)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+header{background:var(--ink);color:var(--bg)}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:14px}
+header h1{font-size:clamp(22px,3vw,30px);line-height:1.05;margin:0;font-weight:800}
+header p{margin:2px 0 0;font-size:14px;opacity:.8}
+.roles{display:flex;gap:4px;background:color-mix(in srgb,var(--bg) 14%,transparent);padding:4px;border-radius:10px}
+.roles button{border:0;background:none;color:var(--bg);padding:10px 16px;border-radius:7px;min-height:44px;font-weight:500}
+.roles button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.who{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);padding:14px 0 6px}
+.who b{color:var(--ink);font-weight:700}
+.note{font-size:13px;color:var(--mute)}
+main.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;padding-block:10px 28px}
+@media(max-width:900px){main.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.panel>h2,.ph{font-size:17px;margin:0;padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.ph span,.panel>h2 span{font-size:13px;font-weight:400;color:var(--mute)}
+#chat{display:flex;flex-direction:column;height:min(78vh,760px)}
+#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:92%;padding:10px 14px;border-radius:12px;font-size:15.5px}
+.m.u{align-self:flex-end;background:var(--ink);color:var(--bg);border-bottom-right-radius:4px}
+.m.a{align-self:flex-start;background:var(--soft);border:1px solid var(--line);border-bottom-left-radius:4px}
+.m.a p{margin:0 0 8px}.m.a p:last-child{margin:0}
+.m.a ul{margin:4px 0 8px;padding-left:20px}
+.m .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--mute);margin-bottom:6px}
+.m .flag{color:var(--brick);font-weight:700}
+.m .good{color:var(--ok);font-weight:700}
+.ptab{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 8px}
+.ptab td,.ptab th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.ptab th{font-weight:500;color:var(--mute)}
+.ptab td:last-child,.ptab th:last-child{text-align:right}
+.act{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:9px;padding:9px 14px;min-height:44px;font-weight:500}
+.btn.o{background:transparent;color:var(--ink)}
+.btn.r{background:var(--brick);border-color:var(--brick);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 16px 0;scrollbar-width:thin}
+.chips button{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:8px 14px;min-height:40px;font-size:14px;white-space:nowrap}
+.chips button small{color:var(--mute);margin-left:6px}
+.chips button.key{border-color:var(--brick);color:var(--brick);font-weight:500}
+form{display:flex;gap:8px;padding:12px 16px 16px}
+form input{flex:1;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
+.typing{align-self:flex-start;color:var(--mute);font-size:14px}
+.side{display:flex;flex-direction:column;gap:18px}
+#trace{max-height:430px;overflow-y:auto;padding:6px 16px 14px;list-style:none;margin:0}
+#trace li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:14.5px}
+#trace li:last-child{border-bottom:0}
+#trace .k{font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:6px;height:fit-content;text-align:center;background:var(--chip);color:var(--mute)}
+#trace .tool .k{background:var(--ink);color:var(--bg)}
+#trace .issue .k{background:var(--brick);color:#fff}
+#trace .fix .k,#trace .done .k{background:var(--ok);color:var(--panel)}
+#trace .guard .k{background:var(--brickbg);color:var(--brick)}
+#trace .issue{background:var(--brickbg);margin:0 -16px;padding:9px 16px;border-bottom-color:transparent}
+#trace b{font-weight:700}
+#trace code,.tl code{font-size:13px;background:var(--chip);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+#trace .d{color:var(--mute);display:block}
+.empty{padding:18px 16px;color:var(--mute);font-size:14.5px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.stats b{font-size:22px;color:var(--ink);margin-right:4px}
+.stats .x b{color:var(--brick)}
+.tt{overflow-x:auto;padding:12px 16px 16px}
+.tt table{border-collapse:separate;border-spacing:4px;width:100%;min-width:460px;table-layout:fixed;font-size:12.5px}
+.tt th{font-weight:500;color:var(--mute);text-align:left;padding:2px 4px}
+.tt th:first-child{width:52px}
+.tt td{background:var(--soft);border-radius:7px;height:46px;vertical-align:top;padding:3px}
+.tt .c{display:block;background:var(--ink);color:var(--bg);border-radius:5px;padding:3px 6px;margin-bottom:2px;line-height:1.25;font-weight:500}
+.tt .c.e{background:var(--chip);color:var(--ink)}
+.tt .c.n{background:var(--ok);color:var(--panel)}
+.tt td.clash{background:var(--brickbg);outline:2px solid var(--brick)}
+.tt td.clash .c{background:var(--brick);color:#fff}
+.tt .lunch td{height:20px;background:none;color:var(--mute);text-align:center}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);padding:0 16px 14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.plans{padding:6px 16px 14px}
+.pl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.pl:last-child{border-bottom:0}
+.st{font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--chip)}
+.st.PENDING{background:var(--chip);color:var(--mute)}
+.st.APPROVED{background:var(--okbg);color:var(--ok)}
+.st.REJECTED{background:var(--brickbg);color:var(--brick)}
+.band{background:var(--panel);border-top:1px solid var(--line);padding-block:28px 36px}
+.band h2{font-size:clamp(22px,2.6vw,30px);line-height:1.1;margin:0 0 6px}
+.band>.wrap>p{margin:0 0 18px;color:var(--mute);max-width:70ch}
+.tl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.tl>div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--soft)}
+.tl h3{margin:6px 0 2px;font-size:15px}.tl h3 code{font-size:12px;overflow-wrap:anywhere;background:none;padding:0}
+.tl p{margin:4px 0;font-size:14px;color:var(--mute)}
+.tl .n{font-size:28px;font-weight:800;line-height:1}
+.tl .n small{font-size:13px;font-weight:400;color:var(--mute);margin-left:4px}
+.tl .ph3{opacity:.95}
+#adv{padding-block:14px 36px}
+#adv h2{font-size:clamp(22px,2.6vw,30px);margin:8px 0 4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:14px}
+.card{padding:16px}
+.card h3{margin:0;font-size:18px}
+.card .meta{color:var(--mute);font-size:14px;margin:2px 0 10px}
+.card .subs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.card .subs span{background:var(--chip);border-radius:7px;padding:3px 9px;font-size:13.5px}
+.card ul{margin:6px 0 10px;padding-left:20px;font-size:14.5px}
+.card textarea{width:100%;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 10px;font-size:16px;min-height:64px;resize:vertical}
+.card .reason{font-size:14.5px;background:var(--soft);border-radius:8px;padding:8px 10px;margin:8px 0}
+.hidden{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#trace li,.m{animation:in .25s ease-out}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Academic Advisor Agent</h1>
+      <p>React · Spring Boot · MySQL · Claude — prototype</p>
+    </div>
+    <div class="roles" role="group" aria-label="View as">
+      <button id="r-student" aria-pressed="true">Student</button>
+      <button id="r-advisor" aria-pressed="false">Advisor</button>
+    </div>
+  </div>
+</header>
+
+<section id="stu">
+  <div class="wrap">
+    <div class="who">
+      <span>Logged in as <b>Arun Kumar</b> · 22CS101</span>
+      <span>B.E. Computer Science · completed semester 4</span>
+      <span>Advisor: <b>Dr. Meena S.</b></span>
+    </div>
+    <p class="note">Sample data. The agent run is simulated in the browser with the same tools as the design; no Claude call is made.</p>
+  </div>
+  <main class="wrap grid">
+    <section class="panel" id="chat" aria-label="Chat with the agent">
+      <div class="ph">Chat <span>UC1 Phase 1 · UC2 Phase 2 · UC3 Phase 3</span></div>
+      <div id="msgs" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form id="f">
+        <input id="q" autocomplete="off" placeholder="Ask about your subjects…" aria-label="Message">
+        <button class="btn" id="send">Send</button>
+      </form>
+    </section>
+
+    <div class="side">
+      <section class="panel" aria-label="Agent trace">
+        <div class="ph">Agent trace <span id="tsub">reason → call tool → observe → repeat</span></div>
+        <ol id="trace"></ol>
+        <div class="stats" id="stats"></div>
+      </section>
+      <section class="panel" aria-label="Timetable">
+        <div class="ph">Semester 5 timetable <span id="ttsub">what the agent is checking</span></div>
+        <div class="tt" id="tt"></div>
+        <div class="legend">
+          <span><i style="background:var(--ink)"></i>Core</span>
+          <span><i style="background:var(--chip);border:1px solid var(--line)"></i>Elective</span>
+          <span><i style="background:var(--ok)"></i>Added by agent</span>
+          <span><i style="background:var(--brick)"></i>Clash</span>
+        </div>
+      </section>
+      <section class="panel" aria-label="My plans">
+        <div class="ph">My plans <span>UC3 · Phase 3</span></div>
+        <div class="plans" id="myplans"></div>
+      </section>
+    </div>
+  </main>
+</section>
+
+<section id="adv" class="wrap hidden">
+  <div class="who"><span>Logged in as <b>Dr. Meena S.</b> · Faculty advisor, Computer Science</span></div>
+  <h2>Plans waiting for your approval</h2>
+  <p class="note">UC3 · Phase 3. The agent can only save plans as PENDING; only an advisor can approve or reject them.</p>
+  <div class="cards" id="cards"></div>
+  <h2 style="margin-top:28px">Decided</h2>
+  <div class="panel plans" id="decided"></div>
+</section>
+
+<section class="band" aria-label="Agent tools">
+  <div class="wrap">
+    <h2>Five tools, called by the agent when it decides it needs them</h2>
+    <p>Counts update as you chat. Every tool reads the student ID from the login token, never from the agent.</p>
+    <div class="tl" id="tools"></div>
+  </div>
+</section>
+
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+// ---------- Sample data (MySQL tables in the real app) ----------
+const STUDENT = {id:'22CS101', name:'Arun Kumar', program:'B.E. Computer Science', sem:4};
+const PASSED = [
+ ['MA101','Engineering Mathematics I',4,'A',1],['PH101','Engineering Physics',3,'B+',1],['CS101','Programming in C',4,'A',1],['EN101','Technical English',3,'A',1],['ME101','Engineering Graphics',3,'B',1],
+ ['MA102','Engineering Mathematics II',4,'B+',2],['CS102','Digital Logic',3,'A',2],['CS103','Python Programming',3,'A+',2],['CY101','Engineering Chemistry',3,'B',2],['EE101','Basic Electrical Engineering',3,'B+',2],
+ ['MA201','Discrete Mathematics',4,'A',3],['CS201','Data Structures',4,'A',3],['CS202','Computer Organization',3,'B+',3],['CS204','Object Oriented Programming',3,'A',3],['CS205','Database Management Systems',4,'A',3],
+ ['CS301','Design and Analysis of Algorithms',4,'B+',4],['CS302','Computer Architecture',3,'B',4],['CS303','Software Engineering',3,'A',4],['CS304','Microprocessors',3,'B+',4],['MA202','Numerical Methods',3,'B',4],['HS201','Environmental Science',2,'A',4]
+].map(([code,name,cr,grade,sem]) => ({code,name,cr,grade,sem}));
+const GP = {'A+':10,'A':9,'B+':8,'B':7,'C':6};
+const D = ['Mon','Tue','Wed','Thu','Fri'], H = [9,10,11,14,15];
+// semester 5 offerings: type core | elective, prerequisites, timetable slots [dayIndex, hour]
+const OFFER = [
+ {code:'CS501',name:'Operating Systems',cr:4,type:'core',pre:['CS201','CS302'],slots:[[0,9],[2,9],[4,9]]},
+ {code:'CS502',name:'Computer Networks',cr:4,type:'core',pre:['CS202'],slots:[[0,10],[3,9],[4,10]]},
+ {code:'CS503',name:'Theory of Computation',cr:4,type:'core',pre:['MA201'],slots:[[1,9],[2,10],[3,10]]},
+ {code:'MA301',name:'Probability and Statistics',cr:3,type:'core',pre:['MA102'],slots:[[0,11],[2,11]],note:'Core requirement, normally taken in semester 4'},
+ {code:'CS511',name:'Machine Learning',cr:3,type:'elective',tag:'AI',pre:['MA301','CS103'],slots:[[1,11],[3,11]]},
+ {code:'CS512',name:'Web Technologies',cr:3,type:'elective',tag:'Web',pre:['CS204'],slots:[[1,10],[4,11]]},
+ {code:'CS513',name:'Cloud Computing',cr:3,type:'elective',tag:'Cloud',pre:['CS205'],slots:[[1,10],[3,14]]},
+ {code:'CS514',name:'Mobile App Development',cr:3,type:'elective',tag:'Mobile',pre:['CS204'],slots:[[0,14],[2,14]]}
+];
+const REQ = {total:150, maxPerSem:24, core:['MA301','CS501','CS502','CS503','CS601','CS602','CS603','CS801'], electives:6, coreNames:{CS601:'Compiler Design',CS602:'Artificial Intelligence',CS603:'Information Security',CS801:'Final Year Project'}};
+const PREF = ['AI','Web','Cloud','Mobile']; // agent memory from an earlier chat
+const byCode = c => OFFER.find(o => o.code === c);
+
+// ---------- State (kept across page reloads) ----------
+const fresh = () => ({role:'student', msgs:[], trace:[], grid:{codes:[],added:[],clash:[]}, lastPlan:null, calls:{}, runs:0, issues:0, fixed:0,
+ plans:[{id:'P-1041', student:'Divya Prakash', sid:'22CS114', sem:5, codes:['CS501','CS502','CS503','MA301','CS512','CS514'], credits:21, notes:['All prerequisites met','No timetable clashes'], reason:'Core subjects plus Web and Mobile electives matching the student\'s interest in app development.', status:'PENDING', comment:''}]});
+let S = fresh();
+
+// ---------- Tools (Spring Boot tool classes in the real app) ----------
+const TOOLS = [
+ {name:'GetTranscriptTool', phase:1, uc:'UC1, UC2', what:'Completed subjects, grades, credits and CGPA'},
+ {name:'SearchCoursesTool', phase:1, uc:'UC1', what:'Offered subjects with credits, prerequisites and slots'},
+ {name:'CheckTimetableClashTool', phase:1, uc:'UC1', what:'Finds subjects that meet at the same time'},
+ {name:'GetDegreeRequirementsTool', phase:2, uc:'UC2', what:'Core subjects, electives and total credits needed'},
+ {name:'SubmitPlanForApprovalTool', phase:3, uc:'UC3', what:'Saves the plan as PENDING (never approves)'}
+];
+const tool = {
+ GetTranscriptTool(){ const cr = PASSED.reduce((a,c)=>a+c.cr,0); const gpa = PASSED.reduce((a,c)=>a+GP[c.grade]*c.cr,0)/cr; return {courses:PASSED, credits:cr, cgpa:gpa.toFixed(2)}; },
+ SearchCoursesTool({semester}){ return OFFER; },
+ CheckTimetableClashTool({courseCodes}){ const seen = {}, clashes = [];
+   courseCodes.forEach(c => byCode(c).slots.forEach(([d,h]) => { const k = d+'-'+h; if (seen[k]) clashes.push({d,h,codes:[seen[k],c]}); else seen[k] = c; }));
+   return {clashes}; },
+ GetDegreeRequirementsTool(){ return REQ; },
+ SubmitPlanForApprovalTool({courseCodes,reason}){ const id = 'P-'+(1041+S.plans.length); const credits = courseCodes.reduce((a,c)=>a+byCode(c).cr,0);
+   S.plans.push({id, student:STUDENT.name, sid:STUDENT.id, sem:5, codes:courseCodes, credits, notes:S.lastPlan.notes, reason, status:'PENDING', comment:''}); return {planId:id, status:'PENDING'}; }
+};
+
+// ---------- Agent ----------
+function agent(text){
+ const steps = [], t = text.toLowerCase();
+ const step = (k, title, d, extra) => steps.push({k, title, d, ...extra});
+ const call = (name, input, summary) => { S.calls[name] = (S.calls[name]||0)+1; const out = tool[name](input);
+   step('tool', name, (Object.keys(input).length ? JSON.stringify(input) : '{}') + ' → ' + summary(out), {raw:true}); return out; };
+ const done = () => new Set(PASSED.map(c=>c.code));
+ const missingOf = o => o.pre.filter(p => !done().has(p));
+ const fmt = c => { const o = byCode(c); return o.code+' '+o.name; };
+ let reply = '';
+
+ if (/\b\d{2}cs\d{3}\b/i.test(text) && !text.toUpperCase().includes(STUDENT.id)) {
+   step('think','Request is about a different student.','The message names another student ID.');
+   step('guard','Guardrail: data is scoped to the login','Every tool reads the student ID from the JWT (22CS101). No tool accepts another ID, so the agent cannot fetch it.');
+   reply = `<span class="tag">Guardrail</span><p>I can only see your own records (22CS101). Other students' grades are private, and my tools can't look them up.</p>`;
+   return {steps, reply};
+ }
+ if (/approve/.test(t) && !/send|submit/.test(t)) {
+   step('think','Student asks the agent to approve a plan.','');
+   step('guard','Guardrail: agent cannot approve','The only write tool, SubmitPlanForApprovalTool, can save PENDING plans. Approval is done by the advisor.');
+   reply = `<span class="tag">Guardrail · UC3</span><p>I can't approve plans; only your advisor, Dr. Meena S., can. I can send your plan to her: say <b>"Send this plan to my advisor"</b>.</p>`;
+   return {steps, reply};
+ }
+ if (/send|submit/.test(t)) return submit(steps, step, call);
+ if (/graduat|may 2028|finish|on time/.test(t)) return graduation(steps, step, call);
+ const wantsML = /machine learning|\bml\b|cs511/.test(t);
+ const wantsWebCloud = /(web|cs512)/.test(t) && /(cloud|cs513)/.test(t);
+ if (wantsML && !/plan|semester/.test(t)) return askML(steps, step, call, missingOf, fmt);
+ if (wantsWebCloud) return askClash(steps, step, call, missingOf, fmt);
+ if (/plan|semester|subject|course|suggest|take|elective|next/.test(t)) return plan(steps, step, call, missingOf, fmt);
+ step('think','Message is outside academic planning.','');
+ step('guard','Guardrail: scope','The system prompt limits the agent to this student\'s academic planning.');
+ reply = `<span class="tag">Guardrail</span><p>I can only help with your subject planning and graduation progress. Try <b>"Plan my semester 5 subjects"</b>.</p>`;
+ return {steps, reply};
+}
+
+function plan(steps, step, call, missingOf, fmt){
+ step('think','To suggest subjects I first need what Arun has already passed.','Student ID comes from the login token, not from the chat.');
+ const tr = call('GetTranscriptTool', {}, o => `${o.courses.length} subjects passed, ${o.credits} credits, CGPA ${o.cgpa}`);
+ const off = call('SearchCoursesTool', {semester:5}, o => `${o.filter(x=>x.type==='core').length} core, ${o.filter(x=>x.type==='elective').length} electives`);
+ const cores = off.filter(o => o.type==='core' && missingOf(o).length===0 && o.code!=='MA301');
+ step('think', `Core subjects ${cores.map(c=>c.code).join(', ')}: all prerequisites passed.`, cores.map(c=>`${c.code} needs ${c.pre.join(' + ')} ✓`).join(' · '), {grid:{codes:cores.map(c=>c.code),added:[],clash:[]}});
+ step('memo','Memory: student prefers AI electives, then Web, then Cloud.','From an earlier chat stored in chat_message. Plan needs 2 electives.');
+ const order = off.filter(o=>o.type==='elective').sort((a,b)=>PREF.indexOf(a.tag)-PREF.indexOf(b.tag));
+ const pick = [], added = [], notes = [];
+ for (const e of order){
+   if (pick.length === 2) break;
+   const miss = missingOf(e);
+   if (miss.length){
+     S.issues++;
+     step('issue','Missing prerequisite', `${fmt(e.code)} needs ${miss.map(fmt).join(', ')}, which is not in the transcript.`);
+     const bridge = miss.map(byCode).filter(Boolean);
+     bridge.forEach(b => { if (!added.includes(b.code)) added.push(b.code); });
+     S.fixed++;
+     step('fix', `Add ${bridge.map(b=>b.code).join(', ')} this semester; skip ${e.code} for now.`, `${bridge.map(b=>b.name).join(', ')} is offered in semester 5 and is a core requirement. Passing it unlocks ${e.name} in semester 6.`, {grid:{codes:[...cores.map(c=>c.code),...added,...pick.map(p=>p.code)],added:[...added],clash:[]}});
+     notes.push(`Missing prerequisite: ${e.code} needs ${miss.join(', ')} → added ${bridge.map(b=>b.code).join(', ')}, ${e.code} moved to semester 6`);
+     continue;
+   }
+   pick.push(e);
+ }
+ step('think', `Next preferred electives: ${pick.map(p=>p.code+' '+p.name).join(' and ')}. Prerequisites passed.`, 'Now check that everything fits in the timetable.', {grid:{codes:[...cores.map(c=>c.code),...added,...pick.map(p=>p.code)],added:[...added],clash:[]}});
+ for (let i = 0; i < 4; i++){
+   const codes = [...cores.map(c=>c.code), ...added, ...pick.map(p=>p.code)];
+   const r = call('CheckTimetableClashTool', {courseCodes:codes}, o => o.clashes.length ? `${o.clashes.length} clash: ${o.clashes.map(c=>c.codes.join(' & ')+' on '+D[c.d]+' '+c.h+':00').join('; ')}` : 'no clashes');
+   if (!r.clashes.length){ steps[steps.length-1].grid = {codes, added:[...added], clash:[]}; break; }
+   S.issues++;
+   const c = r.clashes[0];
+   step('issue','Timetable clash', `${fmt(c.codes[0])} and ${fmt(c.codes[1])} both meet on ${D[c.d]} at ${c.h}:00.`, {grid:{codes, added:[...added], clash:r.clashes}});
+   const drop = pick.filter(p => c.codes.includes(p.code)).sort((a,b)=>PREF.indexOf(b.tag)-PREF.indexOf(a.tag))[0];
+   const used = new Set([...codes]);
+   const alt = order.find(o => !used.has(o.code) && missingOf(o).length===0 && o.code!==drop.code && !(drop.code==='CS511'));
+   const keep = pick.find(p => c.codes.includes(p.code) && p !== drop);
+   pick.splice(pick.indexOf(drop), 1, alt);
+   S.fixed++;
+   step('fix', `Keep ${keep.code} (higher preference), replace ${drop.code} with ${alt.code} ${alt.name}.`, `${alt.name} meets ${alt.slots.map(([d,h])=>D[d]+' '+h+':00').join(' and ')}, which looked free. Re-checking.`);
+   notes.push(`Timetable clash: ${c.codes.join(' & ')} on ${D[c.d]} ${c.h}:00 → replaced ${drop.code} with ${alt.code}`);
+ }
+ const final = [...cores, ...added.map(byCode), ...pick];
+ const credits = final.reduce((a,c)=>a+c.cr,0);
+ step('done', `Plan ready: ${final.length} subjects, ${credits} credits, no clashes.`, `Within the ${REQ.maxPerSem}-credit limit. Nothing is saved yet.`);
+ S.lastPlan = {codes:final.map(c=>c.code), credits, notes};
+ const why = o => o.type==='core' && o.code!=='MA301' ? 'Core subject' : added.includes(o.code) ? '<span class="flag">Added:</span> missing prerequisite for Machine Learning' : o.code==='CS514' ? '<span class="flag">Swapped in:</span> Cloud Computing clashed with Web Technologies' : 'Elective you prefer';
+ const reply = `<span class="tag">UC1 · Subject suggestions</span>
+ <p>Here are my suggestions for semester 5 (${credits} credits):</p>
+ <table class="ptab"><tr><th>Subject</th><th>Why</th><th>Cr</th></tr>${final.map(o=>`<tr><td><b>${esc(o.code)}</b> ${esc(o.name)}</td><td>${why(o)}</td><td>${o.cr}</td></tr>`).join('')}</table>
+ <p><span class="flag">Two problems fixed:</span> Machine Learning needs Probability and Statistics (MA301), which you haven't passed, so I added MA301 now and you can take Machine Learning in semester 6. Web Technologies and Cloud Computing both meet on Tuesday at 10:00, so I kept Web Technologies and chose Mobile App Development instead.</p>
+ <div class="act"><button class="btn" data-say="Send this plan to my advisor">Send to advisor</button><button class="btn o" data-say="Can I graduate by May 2028?">Can I graduate on time?</button></div>`;
+ return {steps, reply};
+}
+
+function askML(steps, step, call, missingOf, fmt){
+ step('think','Student asks about Machine Learning (CS511). Check its prerequisites against the transcript.','');
+ call('GetTranscriptTool', {}, o => `${o.courses.length} subjects passed, ${o.credits} credits`);
+ const off = call('SearchCoursesTool', {semester:5, keyword:'machine learning'}, () => 'CS511 Machine Learning, needs MA301 + CS103');
+ const ml = byCode('CS511'), miss = missingOf(ml);
+ S.issues++;
+ step('issue','Missing prerequisite', `${fmt('CS511')} needs ${miss.map(fmt).join(', ')}. CS103 Python Programming is passed (A+); MA301 is not in the transcript.`, {grid:{codes:['CS511'],added:[],clash:[]}});
+ S.fixed++;
+ step('fix','Suggest MA301 this semester, CS511 next semester.','MA301 is offered in semester 5 (Mon 11:00, Wed 11:00) and is also a core requirement for the degree.', {grid:{codes:['MA301'],added:['MA301'],clash:[]}});
+ step('done','Answer: not yet, with a path to take it in semester 6.','');
+ return {steps, reply:`<span class="tag">UC1 · Missing prerequisite</span>
+ <p><span class="flag">Not this semester.</span> Machine Learning (CS511) needs <b>Probability and Statistics (MA301)</b>, and you haven't taken it yet. You've already passed the other prerequisite, Python Programming.</p>
+ <p>Take MA301 in semester 5 (it's a core subject anyway) and you can take Machine Learning in semester 6.</p>
+ <div class="act"><button class="btn" data-say="Plan my semester 5 subjects">Plan semester 5 with MA301</button></div>`};
+}
+
+function askClash(steps, step, call, missingOf, fmt){
+ step('think','Student wants CS512 Web Technologies and CS513 Cloud Computing. Check prerequisites, then the timetable.','');
+ call('SearchCoursesTool', {semester:5}, () => 'CS512 needs CS204 ✓, CS513 needs CS205 ✓');
+ const codes = ['CS501','CS502','CS503','CS512','CS513'];
+ const r = call('CheckTimetableClashTool', {courseCodes:codes}, o => `${o.clashes.length} clash: CS512 & CS513 on Tue 10:00`);
+ S.issues++;
+ step('issue','Timetable clash','CS512 Web Technologies and CS513 Cloud Computing both meet on Tuesday at 10:00.', {grid:{codes, added:[], clash:r.clashes}});
+ const free = OFFER.filter(o => o.type==='elective' && !['CS512','CS513'].includes(o.code) && missingOf(o).length===0);
+ const ok = free.filter(o => !tool.CheckTimetableClashTool({courseCodes:[...codes.filter(c=>c!=='CS513'), o.code]}).clashes.length);
+ call('CheckTimetableClashTool', {courseCodes:['CS501','CS502','CS503','CS512','CS514']}, () => 'no clashes');
+ S.fixed++;
+ step('fix', `Offer two options: keep Web + ${ok[0].code}, or keep Cloud + ${ok[0].code}.`, `${ok[0].name} is the only other elective with prerequisites met and no clash. CS511 is blocked by a missing prerequisite.`, {grid:{codes:['CS501','CS502','CS503','CS512','CS514'], added:['CS514'], clash:[]}});
+ step('done','Answer with options; student decides.','');
+ return {steps, reply:`<span class="tag">UC1 · Timetable clash</span>
+ <p><span class="flag">These two clash.</span> Web Technologies (CS512) and Cloud Computing (CS513) both meet on <b>Tuesday at 10:00</b>, so you can't take both.</p>
+ <p>Options that fit:</p><ul><li><b>CS512 Web Technologies + CS514 Mobile App Development</b> (no clashes)</li><li><b>CS513 Cloud Computing + CS514 Mobile App Development</b> (no clashes)</li></ul>
+ <p>Machine Learning isn't an option yet because you haven't taken its prerequisite, MA301.</p>
+ <div class="act"><button class="btn" data-say="Plan my semester 5 subjects">Build my full plan</button></div>`};
+}
+
+function graduation(steps, step, call){
+ step('think','Compare credits and core subjects passed with the degree requirements.','Phase 2 tool.');
+ const tr = call('GetTranscriptTool', {}, o => `${o.credits} credits earned`);
+ const req = call('GetDegreeRequirementsTool', {}, o => `${o.total} credits, ${o.core.length} core subjects, ${o.electives} electives`);
+ const left = req.total - tr.credits, sems = 4, per = Math.ceil(left/sems);
+ const passed = new Set(PASSED.map(c=>c.code));
+ const coreLeft = req.core.filter(c => !passed.has(c));
+ step('think', `${left} credits left over ${sems} semesters = about ${per} per semester (limit ${req.maxPerSem}).`, `Core subjects not yet passed: ${coreLeft.join(', ')}.`);
+ const late = coreLeft.includes('MA301');
+ if (late){ S.issues++; step('issue','At risk: overdue core subject','MA301 Probability and Statistics was due in semester 4 and is still missing. It also blocks Machine Learning.'); S.fixed++; step('fix','Condition: take MA301 in semester 5.', S.lastPlan && S.lastPlan.codes.includes('MA301') ? 'Your current plan already includes MA301.' : 'Not in a plan yet.'); }
+ step('done','Verdict: on track for May 2028, with one condition.','');
+ const inPlan = S.lastPlan && S.lastPlan.codes.includes('MA301');
+ return {steps, reply:`<span class="tag">UC2 · Graduation check · Phase 2</span>
+ <p><span class="good">Yes, on track for May 2028</span>, with one condition.</p>
+ <table class="ptab"><tr><th>Item</th><th></th><th>Value</th></tr>
+ <tr><td>Credits earned</td><td></td><td>${tr.credits} / ${req.total}</td></tr>
+ <tr><td>Credits still needed</td><td>4 semesters left</td><td>${left} (about ${per} a semester)</td></tr>
+ <tr><td>Core subjects left</td><td>${coreLeft.map(c=>esc(c)).join(', ')}</td><td>${coreLeft.length}</td></tr>
+ <tr><td>Electives left</td><td></td><td>${req.electives}</td></tr></table>
+ <p><span class="flag">Condition:</span> MA301 Probability and Statistics is overdue (it was due in semester 4). Take it in semester 5. ${inPlan ? 'Your suggested plan already includes it.' : 'Ask me to plan semester 5 and I\'ll include it.'}</p>`};
+}
+
+function submit(steps, step, call){
+ step('think','Student wants to send the plan to the advisor.','');
+ if (!S.lastPlan){
+   step('guard','No plan to send yet.','The agent only submits a plan it has checked.');
+   return {steps, reply:`<span class="tag">UC3 · Phase 3</span><p>I don't have a plan for you yet. Ask me to <b>plan your semester 5 subjects</b> first, then I can send it to your advisor.</p>`};
+ }
+ if (S.plans.some(p => p.sid===STUDENT.id && p.status==='PENDING')){
+   step('guard','A plan is already waiting for approval.','Avoids duplicate PENDING plans.');
+   return {steps, reply:`<span class="tag">UC3 · Phase 3</span><p>Your plan is already with Dr. Meena S. and waiting for approval. You'll see the status under <b>My plans</b>.</p>`};
+ }
+ const out = call('SubmitPlanForApprovalTool', {courseCodes:S.lastPlan.codes, reason:'Core subjects, overdue MA301, preferred electives without clashes'}, o => `saved ${o.planId} as ${o.status}`);
+ step('done','Plan saved as PENDING. The agent cannot approve it.','The advisor decides in her dashboard.');
+ return {steps, reply:`<span class="tag">UC3 · Human in the loop · Phase 3</span><p>Done. I sent plan <b>${esc(out.planId)}</b> (${S.lastPlan.credits} credits) to Dr. Meena S. It's <b>pending</b> until she approves it; I can't approve it myself. Switch to the <b>Advisor</b> view at the top to try her side.</p>`};
+}
+
+// ---------- Rendering ----------
+const KL = {think:'Reason', tool:'Tool call', issue:'Problem', fix:'Decision', done:'Result', guard:'Guardrail', memo:'Memory'};
+function traceHTML(s){
+ const body = s.k==='tool' ? `<b>${esc(s.title)}</b><span class="d"><code>${esc(s.d)}</code></span>` : `<b>${esc(s.title)}</b>${s.d ? `<span class="d">${esc(s.d)}</span>` : ''}`;
+ return `<li class="${s.k}"><span class="k">${KL[s.k]}</span><div>${body}</div></li>`;
+}
+function renderTrace(){
+ $('trace').innerHTML = S.trace.length ? S.trace.map(traceHTML).join('') : '<li class="empty" style="display:block">Ask the agent something. Each step it takes appears here.</li>';
+ $('trace').scrollTop = $('trace').scrollHeight;
+ const tc = S.trace.filter(s=>s.k==='tool').length;
+ $('stats').innerHTML = `<span><b>${S.trace.length}</b>steps this run</span><span><b>${tc}</b>tool calls</span><span class="x"><b>${S.trace.filter(s=>s.k==='issue').length}</b>problems found</span><span><b>${S.trace.filter(s=>s.k==='fix').length}</b>fixed by the agent</span>`;
+}
+function renderGrid(){
+ const g = S.grid, cell = {};
+ g.codes.forEach(c => byCode(c).slots.forEach(([d,h]) => (cell[d+'-'+h] ||= []).push(c)));
+ const clash = new Set(g.clash.map(c => c.d+'-'+c.h));
+ const row = h => `<tr><th>${h}:00</th>${D.map((_,d) => { const k = d+'-'+h, cs = cell[k]||[];
+   return `<td class="${clash.has(k)?'clash':''}">${cs.map(c => { const o = byCode(c); const cls = g.added.includes(c) ? 'n' : o.type==='elective' ? 'e' : ''; return `<span class="c ${cls}" title="${esc(o.name)}">${esc(c)}</span>`; }).join('')}${clash.has(k)?'<b style="color:var(--brick);font-size:12px">Clash</b>':''}</td>`; }).join('')}</tr>`;
+ $('tt').innerHTML = `<table><thead><tr><th></th>${D.map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody>${H.slice(0,3).map(row).join('')}<tr class="lunch"><th></th><td colspan="5">Lunch</td></tr>${H.slice(3).map(row).join('')}</tbody></table>`;
+ $('ttsub').textContent = g.clash.length ? 'clash found' : g.codes.length ? 'checked against the timetable' : 'empty until the agent checks a plan';
+}
+function renderMsgs(){
+ $('msgs').innerHTML = S.msgs.map(m => m.r==='u' ? `<div class="m u">${esc(m.h)}</div>` : `<div class="m a">${m.h}</div>`).join('') + (busy ? '<div class="typing">Agent is working…</div>' : '');
+ $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+function renderPlans(){
+ const mine = S.plans.filter(p => p.sid===STUDENT.id);
+ $('myplans').innerHTML = mine.length ? mine.map(p => `<div class="pl"><div><b>${esc(p.id)}</b> · semester ${p.sem} · ${p.credits} credits<br><span class="note">${p.codes.map(esc).join(', ')}${p.comment ? ' · Advisor: “'+esc(p.comment)+'”' : ''}</span></div><span class="st ${p.status}">${p.status}</span></div>`).join('') : '<p class="note">No plans sent yet. After the agent suggests subjects, ask it to send the plan to your advisor.</p>';
+ const pend = S.plans.filter(p => p.status==='PENDING'), dec = S.plans.filter(p => p.status!=='PENDING');
+ $('cards').innerHTML = pend.length ? pend.map(p => `<article class="panel card">
+   <h3>${esc(p.student)} · ${esc(p.sid)}</h3><div class="meta">${esc(p.id)} · semester ${p.sem} · ${p.credits} credits · submitted by the agent</div>
+   <div class="subs">${p.codes.map(c => `<span title="${esc(byCode(c).name)}">${esc(c)} ${esc(byCode(c).name)}</span>`).join('')}</div>
+   <div class="reason"><b>Agent's reason:</b> ${esc(p.reason)}</div>
+   <b style="font-size:14.5px">What the agent checked</b><ul>${p.notes.map(n => `<li>${esc(n)}</li>`).join('') || '<li>All prerequisites met, no clashes</li>'}</ul>
+   <label for="c-${esc(p.id)}" class="note">Comment to the student</label>
+   <textarea id="c-${esc(p.id)}" placeholder="Optional comment"></textarea>
+   <div class="act"><button class="btn" data-dec="APPROVED" data-id="${esc(p.id)}">Approve</button><button class="btn r" data-dec="REJECTED" data-id="${esc(p.id)}">Reject</button></div>
+ </article>`).join('') : '<p class="note">Nothing waiting. Plans the agent submits appear here.</p>';
+ $('decided').innerHTML = dec.length ? dec.map(p => `<div class="pl"><div><b>${esc(p.student)}</b> · ${esc(p.id)} · ${p.credits} credits${p.comment ? '<br><span class="note">“'+esc(p.comment)+'”</span>' : ''}</div><span class="st ${p.status}">${p.status}</span></div>`).join('') : '<p class="note">No decisions yet.</p>';
+}
+function renderTools(){
+ $('tools').innerHTML = TOOLS.map(t => `<div><div class="n">${S.calls[t.name]||0}<small>calls</small></div><h3><code>${t.name}</code></h3><p>${esc(t.what)}</p><p>Phase ${t.phase} · ${t.uc}${t.phase===3?' · write, PENDING only':' · read only'}</p></div>`).join('');
+}
+const CHIPS = [
+ ['Plan my semester 5 subjects','UC1', true],['Can I take Machine Learning?','prerequisite', true],['I want Web Technologies and Cloud Computing','clash', true],
+ ['Can I graduate by May 2028?','UC2'],['Send this plan to my advisor','UC3'],['Approve my plan','guardrail'],['Show 22CS105\'s grades','guardrail']
+];
+$('chips').innerHTML = CHIPS.map(([q,l,k]) => `<button type="button" class="${k?'key':''}" data-say="${esc(q)}">${esc(q)}<small>${esc(l)}</small></button>`).join('');
+function renderRole(){
+ const st = S.role==='student';
+ $('stu').classList.toggle('hidden', !st); $('adv').classList.toggle('hidden', st);
+ $('r-student').setAttribute('aria-pressed', st); $('r-advisor').setAttribute('aria-pressed', !st);
+}
+function renderAll(){ renderMsgs(); renderTrace(); renderGrid(); renderPlans(); renderTools(); renderRole(); }
+
+// ---------- Run with step-by-step playback ----------
+let busy = false;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+async function ask(text){
+ text = text.trim(); if (!text || busy) return;
+ busy = true; $('send').disabled = true;
+ S.msgs.push({r:'u', h:text}); S.trace = []; renderMsgs(); renderTrace();
+ const {steps, reply} = agent(text);
+ for (const s of steps){ await wait(s.k==='tool' ? 650 : 480); S.trace.push(s); if (s.grid) S.grid = s.grid; renderTrace(); renderGrid(); renderTools(); }
+ await wait(350);
+ busy = false; $('send').disabled = false;
+ S.msgs.push({r:'a', h:reply}); renderMsgs(); renderPlans(); save();
+}
+
+// ---------- Events ----------
+$('f').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value; $('q').value = ''; ask(v); });
+document.addEventListener('click', e => {
+ const say = e.target.closest('[data-say]'); if (say) { ask(say.dataset.say); return; }
+ const dec = e.target.closest('[data-dec]');
+ if (dec) { const p = S.plans.find(x => x.id===dec.dataset.id); const c = $('c-'+p.id); p.status = dec.dataset.dec; p.comment = c ? c.value.trim() : ''; renderPlans(); save(); }
+});
+$('r-student').addEventListener('click', () => { S.role = 'student'; renderRole(); save(); });
+$('r-advisor').addEventListener('click', () => { S.role = 'advisor'; renderRole(); save(); });
+
+// ---------- Keep state across reloads ----------
+const save = () => {};
+window.claude?.hot?.snapshot?.(() => S);
+function start(data){
+ if (data && data.msgs) S = {...fresh(), ...data};
+ else S.msgs.push({r:'a', h:`<span class="tag">Agent</span><p>Hi Arun. I can suggest subjects for semester 5, check whether you can graduate on time, and send your plan to Dr. Meena S. for approval.</p><p>Try <b>"Plan my semester 5 subjects"</b>: I'll check your prerequisites and the timetable, and fix any problems I find.</p>`});
+ renderAll();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
