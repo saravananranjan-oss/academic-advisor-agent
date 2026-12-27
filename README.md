@@ -77,7 +77,19 @@ GRANT ALL PRIVILEGES ON college_db.* TO 'advisor'@'localhost';
 Tables and sample data are created automatically when the backend starts
 (`backend/src/main/resources/schema.sql` and `data.sql`).
 
-**2. Start the backend** (from `backend/`). On macOS or Linux:
+**2. Add your private settings (once).** In `backend/`, copy `application-local.properties.example`
+to `application-local.properties` and fill in your MySQL user and password and your Groq key.
+Git ignores this file, so your key never goes to GitHub. Never put the key in
+`application.properties`, which is public.
+
+**3. Start the backend** (from `backend/`):
+
+```bash
+./mvnw spring-boot:run          # Windows: .\mvnw.cmd spring-boot:run
+```
+
+Or, instead of the file, use environment variables. Use one or the other: if a setting is in the
+file, the file's value is used. On macOS or Linux:
 
 ```bash
 export GROQ_API_KEY=your-groq-key
@@ -91,7 +103,7 @@ On Windows (PowerShell):
 $env:GROQ_API_KEY="your-groq-key"; $env:DB_PASSWORD="choose-a-password"; .\mvnw.cmd spring-boot:run
 ```
 
-**3. Start the frontend** (from `frontend/`), then open http://localhost:5173:
+**4. Start the frontend** (from `frontend/`), then open http://localhost:5173:
 
 ```bash
 npm install

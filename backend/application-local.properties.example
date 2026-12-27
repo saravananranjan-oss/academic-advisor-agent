@@ -1,0 +1,10 @@
+# Copy this file to "application-local.properties" in the same folder (backend/) and fill it in.
+# Git ignores application-local.properties, so your key and password stay on your computer.
+# NEVER put real values in this .example file or in application.properties.
+
+spring.datasource.username=root
+spring.datasource.password=your-mysql-password
+advisor.llm.api-key=your-groq-key
+
+# Optional: keeps you logged in when the backend restarts (32+ characters)
+# advisor.jwt.secret=change-me-to-a-long-random-string-of-32-chars
