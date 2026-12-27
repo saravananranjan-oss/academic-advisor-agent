@@ -22,10 +22,14 @@ public class ChatMessage {
     protected ChatMessage() {}
 
     public ChatMessage(String studentId, String role, String content) {
+        this(studentId, role, content, Instant.now());
+    }
+
+    public ChatMessage(String studentId, String role, String content, Instant createdAt) {
         this.studentId = studentId;
         this.role = role;
         this.content = content;
-        this.createdAt = Instant.now();
+        this.createdAt = createdAt;
     }
 
     public Long getId() { return id; }

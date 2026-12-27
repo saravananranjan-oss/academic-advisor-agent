@@ -49,5 +49,5 @@ CREATE TABLE IF NOT EXISTS chat_message (
     student_id VARCHAR(20) NOT NULL,
     role       VARCHAR(10) NOT NULL,              -- user or assistant
     content    TEXT        NOT NULL,
-    created_at TIMESTAMP   NOT NULL
+    created_at TIMESTAMP(3) NOT NULL              -- milliseconds, so messages sort in order
 );

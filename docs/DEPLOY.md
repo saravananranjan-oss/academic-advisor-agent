@@ -1,9 +1,9 @@
-# Deploy: Aiven (MySQL) + Render (backend) + Vercel (frontend)
+# Deploy: TiDB Cloud (MySQL-compatible) + Render (backend) + Vercel (frontend)
 
 All three have free plans. Do the steps in this order: each one needs an address from the step before.
 
 ```
-Browser ──► Vercel (React) ──► Render (Spring Boot + agent) ──► Aiven (MySQL)
+Browser ──► Vercel (React) ──► Render (Spring Boot + agent) ──► TiDB Cloud (MySQL-compatible)
                                         └──► Groq (LLM)
 ```
 
@@ -14,25 +14,36 @@ Browser ──► Vercel (React) ──► Render (Spring Boot + agent) ──�
 
 ---
 
-## 1. Aiven: the MySQL database
+## 1. TiDB Cloud: the database
 
-1. Sign up at https://console.aiven.io (no card needed for the free plan).
-2. **Create service → MySQL → Free plan**, pick a region close to you, and create it.
-3. Wait until the service shows **Running** (a few minutes).
-4. On the service's **Overview** page, note down:
-   - **Host**, e.g. `mysql-xxxx.aivencloud.com`
-   - **Port**, e.g. `12345`
-   - **User**: `avnadmin`
+Aiven's free MySQL plan was retired on 21 December 2026, so this guide uses **TiDB Cloud
+Starter** instead. It is free with no end date and speaks the MySQL protocol, so the backend
+uses it with the normal MySQL driver and the same `schema.sql` and `data.sql`.
+
+1. Sign up at https://tidbcloud.com (no card needed for the free Starter plan).
+2. Create a **Starter** cluster. Pick an AWS region close to you (e.g. Mumbai, `ap-south-1`).
+3. Open the cluster's **SQL Editor** and run:
+
+   ```sql
+   CREATE DATABASE college_db;
+   ```
+
+4. Click **Connect** on the cluster page. In the dialog, choose **Java** (or "General"), select
+   the database `college_db`, and click **Generate password** (copy it now: it is shown once).
+   Note down:
+   - **Host**, e.g. `gateway01.ap-south-1.prod.aws.tidbcloud.com`
+   - **Port**: `4000`
+   - **User**, e.g. `3xYzAbC123.root` (it starts with your cluster's prefix)
    - **Password**
-   - **Database name**: `defaultdb`
-5. Build the connection address (Aiven requires an encrypted connection):
+5. Build the connection address. TiDB Cloud requires an encrypted connection:
 
    ```
-   jdbc:mysql://HOST:PORT/defaultdb?sslMode=REQUIRED
+   jdbc:mysql://HOST:4000/college_db?sslMode=VERIFY_IDENTITY
    ```
 
 You do not need to create any tables: the backend creates them and loads the sample data the
-first time it starts.
+first time it starts. Check the free plan's current limits on TiDB Cloud's pricing page; this
+project's data is only a few hundred rows.
 
 ## 2. Render: the Spring Boot backend
 
@@ -44,8 +55,8 @@ first time it starts.
    | Variable | Value |
    |---|---|
    | `DB_URL` | the address from step 1.5 |
-   | `DB_USER` | `avnadmin` |
-   | `DB_PASSWORD` | the Aiven password |
+   | `DB_USER` | the TiDB user from step 1.4, e.g. `3xYzAbC123.root` |
+   | `DB_PASSWORD` | the TiDB password |
    | `GROQ_API_KEY` | your new Groq key |
    | `CORS_ALLOWED_ORIGINS` | for now `https://example.com`; you replace it in step 3.5 |
    | `DEMO_PASSWORD` | your new demo password |
@@ -56,7 +67,8 @@ first time it starts.
    It should show `{"status":"UP"}`. Copy the `https://YOUR-SERVICE.onrender.com` address.
 
 If the deploy fails, open the service's **Logs** tab. `Access denied` means a wrong `DB_USER` or
-`DB_PASSWORD`; `Communications link failure` means a wrong host or port in `DB_URL`.
+`DB_PASSWORD` (the user must include the prefix before `.root`); `Communications link failure`
+means a wrong host or port in `DB_URL`; `Unknown database` means step 1.3 was skipped.
 
 ## 3. Vercel: the React frontend
 

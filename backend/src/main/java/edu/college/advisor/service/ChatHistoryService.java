@@ -24,20 +24,22 @@ public class ChatHistoryService {
     @Transactional(readOnly = true)
     public List<ChatMessage> recent(String studentId, int n) {
         if (n <= 0) return List.of();
-        List<ChatMessage> latest = new ArrayList<>(messages.findByStudentIdOrderByIdDesc(studentId, PageRequest.of(0, n)));
+        List<ChatMessage> latest = new ArrayList<>(messages.findByStudentIdOrderByCreatedAtDescIdDesc(studentId, PageRequest.of(0, n)));
         Collections.reverse(latest);
         return latest;
     }
 
     @Transactional(readOnly = true)
     public List<ChatMessage> all(String studentId) {
-        return messages.findByStudentIdOrderByIdAsc(studentId);
+        return messages.findByStudentIdOrderByCreatedAtAscIdAsc(studentId);
     }
 
     @Transactional
     public void saveExchange(String studentId, String question, String answer) {
-        messages.save(new ChatMessage(studentId, "user", question));
-        messages.save(new ChatMessage(studentId, "assistant", answer));
+        ChatMessage q = new ChatMessage(studentId, "user", question);
+        messages.save(q);
+        // One millisecond later, so the answer always sorts after its question
+        messages.save(new ChatMessage(studentId, "assistant", answer, q.getCreatedAt().plusMillis(1)));
     }
 
     @Transactional

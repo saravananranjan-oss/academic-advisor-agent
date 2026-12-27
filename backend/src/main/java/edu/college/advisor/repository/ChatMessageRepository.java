@@ -7,7 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
-    List<ChatMessage> findByStudentIdOrderByIdDesc(String studentId, Pageable page);
-    List<ChatMessage> findByStudentIdOrderByIdAsc(String studentId);
+    // Sorted by time first: on TiDB Cloud, AUTO_INCREMENT ids are unique but not always in order
+    List<ChatMessage> findByStudentIdOrderByCreatedAtDescIdDesc(String studentId, Pageable page);
+    List<ChatMessage> findByStudentIdOrderByCreatedAtAscIdAsc(String studentId);
     long deleteByStudentId(String studentId);
 }

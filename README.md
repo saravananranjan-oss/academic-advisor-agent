@@ -110,7 +110,7 @@ npm install
 npm run dev
 ```
 
-**Put it online:** see [docs/DEPLOY.md](docs/DEPLOY.md) (Aiven MySQL + Render backend + Vercel frontend, all free plans).
+**Put it online:** see [docs/DEPLOY.md](docs/DEPLOY.md) (TiDB Cloud database + Render backend + Vercel frontend, all free plans).
 
 ### Settings (environment variables)
 

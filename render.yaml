@@ -9,11 +9,11 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
-      - key: DB_URL            # jdbc:mysql://HOST:PORT/defaultdb?sslMode=REQUIRED (from Aiven)
+      - key: DB_URL            # jdbc:mysql://HOST:4000/college_db?sslMode=VERIFY_IDENTITY (from TiDB Cloud)
         sync: false
-      - key: DB_USER           # avnadmin (from Aiven)
+      - key: DB_USER           # e.g. 3xYzAbC123.root (from TiDB Cloud)
         sync: false
-      - key: DB_PASSWORD       # from Aiven
+      - key: DB_PASSWORD       # from TiDB Cloud
         sync: false
       - key: GROQ_API_KEY      # from console.groq.com
         sync: false
