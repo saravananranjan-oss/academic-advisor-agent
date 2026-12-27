@@ -18,7 +18,7 @@
     <description>AI Academic Advisor Agent - Phase 1 (UC1 subject suggestions)</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>17</java.version>
         <!-- Tests tagged "live" call the real Groq API and use tokens, so a normal "mvn test" skips them.
              Run them on purpose with: mvn test -Dgroups=live -DexcludedGroups=none -->
         <excludedGroups>live</excludedGroups>

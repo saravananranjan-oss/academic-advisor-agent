@@ -9,7 +9,7 @@ approval) come later. See `PLAN.md`.
 | Layer | Technology |
 |---|---|
 | Frontend | React 18 + Vite (`frontend/`) |
-| Backend + agent | Spring Boot 3.5, Java 21 (`backend/`) |
+| Backend + agent | Spring Boot 3.5, Java 17+ (`backend/`) |
 | Database | MySQL 8 |
 | LLM | Groq, model `openai/gpt-oss-120b` (free tier) |
 
@@ -64,7 +64,7 @@ come from code and MySQL, so the problems found and the final plan's checks do n
 
 ## Run it
 
-You need Java 21, Node.js 20+, MySQL 8 and a free Groq API key from https://console.groq.com/keys.
+You need Java 17 or newer (JDK), Node.js 20+, MySQL 8 and a free Groq API key from https://console.groq.com/keys.
 
 **1. Create the database (once).** In the MySQL client as root:
 

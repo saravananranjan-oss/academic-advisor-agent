@@ -22,7 +22,7 @@ phase works and the user says to continue. Do not build UC4 or UC5.
 | Layer | Technology |
 |---|---|
 | Frontend | React 18 + Vite, React Router, Axios |
-| Backend | Spring Boot 3 (Java 21), Spring Web, Spring Data JPA, Spring Security (JWT) |
+| Backend | Spring Boot 3 (Java 17+), Spring Web, Spring Data JPA, Spring Security (JWT) |
 | Database | MySQL 8 |
 | LLM / agent | Groq (`openai/gpt-oss-120b`) through its OpenAI-compatible Chat Completions API, called with Spring's `RestClient` |
 
