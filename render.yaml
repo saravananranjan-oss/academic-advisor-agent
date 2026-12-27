@@ -1,0 +1,25 @@
+# Render Blueprint: creates the backend web service from this repository.
+# Secret values are NOT stored here: Render asks for them when you create the Blueprint.
+services:
+  - type: web
+    name: academic-advisor-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_URL            # jdbc:mysql://HOST:PORT/defaultdb?sslMode=REQUIRED (from Aiven)
+        sync: false
+      - key: DB_USER           # avnadmin (from Aiven)
+        sync: false
+      - key: DB_PASSWORD       # from Aiven
+        sync: false
+      - key: GROQ_API_KEY      # from console.groq.com
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS   # your Vercel address, e.g. https://academic-advisor-agent.vercel.app
+        sync: false
+      - key: DEMO_PASSWORD     # choose a new one: the site is public
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

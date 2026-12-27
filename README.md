@@ -110,6 +110,8 @@ npm install
 npm run dev
 ```
 
+**Put it online:** see [docs/DEPLOY.md](docs/DEPLOY.md) (Aiven MySQL + Render backend + Vercel frontend, all free plans).
+
 ### Settings (environment variables)
 
 | Variable | Default | Purpose |
@@ -120,6 +122,8 @@ npm run dev
 | `DB_USER` / `DB_PASSWORD` | `advisor` / (empty) | MySQL login |
 | `JWT_SECRET` | random per run | 32+ characters; set it so logins survive a restart |
 | `DEMO_PASSWORD` | `demo123` | Password of the demo students |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Websites allowed to call the API (your Vercel address when deployed) |
+| `PORT` | `8080` | Backend port (Render sets it) |
 
 **Groq free tier:** about 8,000 tokens per minute. One plan uses about 6,000 to 9,000 tokens, so
 if you ask twice in a row the backend waits for Groq (up to 30 seconds) and then carries on.

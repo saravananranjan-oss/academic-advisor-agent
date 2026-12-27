@@ -43,7 +43,9 @@ export default function LoginPage() {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="note">
-          Demo students: <b>arun</b> (22CS101, has not passed MA301) and <b>divya</b> (22CS114). Password: <b>demo123</b>
+          Demo students: <b>arun</b> (22CS101, has not passed MA301) and <b>divya</b> (22CS114).
+          {/* Only shown when running locally: on the public site, share the password yourself */}
+          {import.meta.env.DEV && <> Password: <b>demo123</b></>}
         </p>
       </form>
     </div>
