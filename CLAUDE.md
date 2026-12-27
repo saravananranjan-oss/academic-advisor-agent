@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-AI Academic Advisor Agent — a college web app where students chat with a Claude-powered
-agent that reads their academic records from MySQL, suggests semester plans, checks
+AI Academic Advisor Agent — a college web app where students chat with an LLM-powered
+agent (Groq) that reads their academic records from MySQL, suggests semester plans, checks
 graduation progress, and sends plans to a human advisor for approval.
 
 Read `PLAN.md` for scope, use cases and the task checklist. Tick tasks in `PLAN.md`
@@ -10,7 +10,7 @@ use-case list: UC1–UC3 are built, UC4–UC5 are future enhancements.
 
 ## Build order (important)
 
-1. **Phase 1 — UC1 Subject suggestions.** Build this first and get it working end to end.
+1. **Phase 1 — UC1 Subject suggestions.** Done: working end to end (see README.md for the demo).
 2. **Phase 2 — UC2 Graduation check.**
 3. **Phase 3 — UC3 Plan approval** (human in the loop).
 
@@ -24,7 +24,7 @@ phase works and the user says to continue. Do not build UC4 or UC5.
 | Frontend | React 18 + Vite, React Router, Axios |
 | Backend | Spring Boot 3 (Java 21), Spring Web, Spring Data JPA, Spring Security (JWT) |
 | Database | MySQL 8 |
-| LLM / agent | Claude via the official Anthropic Java SDK (`com.anthropic:anthropic-java`) |
+| LLM / agent | Groq (`openai/gpt-oss-120b`) through its OpenAI-compatible Chat Completions API, called with Spring's `RestClient` |
 
 ## Folder layout
 
@@ -35,8 +35,9 @@ academic-advisor-agent/
 ├── README.md
 ├── backend/                      # Spring Boot (Maven)
 │   └── src/main/java/edu/college/advisor/
-│       ├── agent/                # AdvisorAgentService, system prompt
+│       ├── agent/                # AdvisorAgentService, SystemPrompt, PlanVerifier
 │       │   └── tools/            # one class per agent tool
+│       ├── llm/                  # LlmClient interface + GroqClient
 │       ├── controller/           # REST controllers
 │       ├── service/              # business logic (non-agent)
 │       ├── repository/           # Spring Data JPA repositories
@@ -60,17 +61,18 @@ academic-advisor-agent/
 ## Commands
 
 ```bash
-# Backend (from backend/)
+# Backend (from backend/). Needs GROQ_API_KEY and DB_PASSWORD set.
 ./mvnw spring-boot:run
-./mvnw test
+./mvnw test                                        # no Groq calls
+./mvnw test -Dgroups=live -DexcludedGroups=none    # real Groq call, uses tokens
 
 # Frontend (from frontend/)
 npm install
 npm run dev
 npm run build
 
-# Database
-mysql -u root -p < backend/src/main/resources/schema.sql
+# Database: create college_db and the advisor user once (see README.md).
+# schema.sql and data.sql run automatically when the backend starts.
 ```
 
 Backend runs on `http://localhost:8080`, frontend on `http://localhost:5173`.
@@ -79,7 +81,8 @@ Backend runs on `http://localhost:8080`, frontend on `http://localhost:5173`.
 
 | Variable | Used by | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | backend | Claude API key |
+| `GROQ_API_KEY` | backend | Groq API key (console.groq.com) |
+| `GROQ_MODEL` | backend | Optional, default `openai/gpt-oss-120b` |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | backend | MySQL connection |
 | `JWT_SECRET` | backend | Signing JWTs |
 | `VITE_API_BASE_URL` | frontend | Backend URL |
@@ -88,14 +91,18 @@ Never hard-code secrets or commit `.env` files.
 
 ## Agent design rules (important)
 
-- **Only the backend calls Claude.** React never calls the Claude API and never sees the API key.
-- The agent lives in `backend/.../agent/AdvisorAgentService.java` and uses the SDK's
-  `BetaToolRunner` for the tool loop. Do not write a custom HTTP client for Claude.
-- Model: `claude-opus-5-5` by default, configurable via the `advisor.model` property
-  (use a cheaper model while developing if needed).
-- One class per tool in `agent/tools/`. Tool classes use Jackson annotations
-  (`@JsonClassDescription`, `@JsonPropertyDescription`) for their schema and call
-  repositories/services — never raw SQL in tools.
+- **Only the backend calls the LLM.** React never calls Groq and never sees the API key.
+- The agent loop lives in `backend/.../agent/AdvisorAgentService.java` and talks to the model
+  only through the `llm/LlmClient` interface. `GroqClient` is the one implementation; keep
+  provider details there so the provider can be swapped.
+- Model: `openai/gpt-oss-120b` by default, set with `advisor.llm.model` / `GROQ_MODEL`.
+  Groq's free tier allows about 8,000 tokens per minute: keep the system prompt and tool
+  results short, because the whole conversation is sent on every step. `GroqClient` waits
+  and retries when Groq returns 429.
+- Every final plan goes through `PlanVerifier` (backend code, not the LLM). If it finds a
+  clash, a missing prerequisite or an unchecked plan, the agent must fix it. Do not remove it.
+- One class per tool in `agent/tools/`, implementing `AgentTool` (name, description, JSON
+  schema, `run(studentId, args)`). Tools call services/repositories — never raw SQL in tools.
 - Tools by phase:
   - Phase 1 (UC1): `GetTranscriptTool`, `SearchCoursesTool`, `CheckTimetableClashTool`
   - Phase 2 (UC2): `GetDegreeRequirementsTool`
@@ -105,14 +112,14 @@ Never hard-code secrets or commit `.env` files.
 
 ## Guardrails (must not be broken)
 
-1. **The student ID always comes from the JWT**, never from Claude's tool input or the
+1. **The student ID always comes from the JWT**, never from the LLM's tool input or the
    request body. Tools receive the authenticated student ID from the service.
 2. **Tools are read-only**, except `SubmitPlanForApprovalTool` (Phase 3), which may only
    insert a `study_plan` row with status `PENDING`.
 3. **Only users with role `ADVISOR`** can change a plan to `APPROVED` or `REJECTED`
    (`PUT /api/plans/{id}`).
 4. The agent must not invent courses, grades or credits — all data comes from tools.
-5. Set `maxTokens` on every Claude request and rate-limit `/api/chat` per user.
+5. Set `max_completion_tokens` on every LLM request and rate-limit `/api/chat` per user.
 
 If a change would weaken any of these, stop and ask first.
 
@@ -134,6 +141,7 @@ Tables by phase:
 | POST | `/api/auth/login` | all | 1 |
 | POST | `/api/chat` | STUDENT | 1 |
 | GET | `/api/chat/history` | STUDENT | 1 |
+| DELETE | `/api/chat/history` | STUDENT | 1 |
 | GET | `/api/plans/my` | STUDENT | 3 |
 | GET | `/api/plans/pending` | ADVISOR | 3 |
 | PUT | `/api/plans/{id}` | ADVISOR | 3 |
@@ -151,5 +159,5 @@ Tables by phase:
 - Test every acceptance criterion in `PLAN.md`.
 - Always include a guardrail test: a student must not be able to read another
   student's data or approve a plan.
-- Agent tests that call the real Claude API cost money — mark them and run them only
-  when needed; mock the Claude client for regular `./mvnw test` runs.
+- Agent tests that call the real Groq API use tokens: tag them `@Tag("live")` (skipped by
+  default). Regular tests use `ScriptedLlm` or a mocked `LlmClient`; tests run on H2 in MySQL mode.

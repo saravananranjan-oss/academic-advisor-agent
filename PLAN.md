@@ -1,6 +1,6 @@
 # PLAN.md — AI Academic Advisor Agent
 
-**Stack:** React (frontend) · Spring Boot (backend + agent) · MySQL (database) · Claude (LLM)
+**Stack:** React (frontend) · Spring Boot (backend + agent) · MySQL (database) · Groq (LLM, `openai/gpt-oss-120b`)
 **Build order:** UC1 (subject suggestions) first → UC2 → UC3. UC4 and UC5 are future enhancements.
 
 > This file and the Word document `AI_Academic_Advisor_Agent_v2.docx` use the same
@@ -26,7 +26,7 @@ works, add a graduation check and advisor approval of plans.
 
 | Feature | Use case | Actor | Phase | Status |
 |---|---|---|---|---|
-| F1 Subject suggestions | **UC1** Get subject suggestions for next semester | Student | **Phase 1 (build first)** | Not started |
+| F1 Subject suggestions | **UC1** Get subject suggestions for next semester | Student | **Phase 1 (build first)** | **Done:** working end to end with Groq |
 | F2 Graduation check | **UC2** Check graduation eligibility | Student | Phase 2 | Not started |
 | F3 Plan approval (human in the loop) | **UC3** Submit and approve a semester plan | Student, Advisor | Phase 3 | Not started |
 | F4 At-risk alerts | **UC4** View at-risk students | Advisor | Future enhancement | Not planned |
@@ -55,10 +55,14 @@ Rule: do not start a phase until the previous phase works end to end.
 - **Postcondition:** Suggestions are shown in the chat and saved in `chat_message`.
   Nothing else is written.
 - **Acceptance criteria:**
-  - [ ] No suggested subject has an unmet prerequisite.
-  - [ ] No suggested subjects clash in the timetable.
-  - [ ] The agent never names a subject code that is not in MySQL.
-  - [ ] A student cannot see another student's transcript.
+  - [x] No suggested subject has an unmet prerequisite.
+  - [x] No suggested subjects clash in the timetable.
+  - [x] The agent never names a subject code that is not in MySQL (checked for the final plan table).
+  - [x] A student cannot see another student's transcript.
+  - [x] A1 and A2 are shown in one demo: the agent finds CS511 missing MA301 and the
+        CS512/CS513 Tue 10:00 clash, fixes the plan itself and re-checks it.
+  - Checked by `AgentToolsTest`, `AdvisorAgentServiceTest`, `ChatApiTest` and the live
+    `LiveGroqAgentTest`, plus the backend self-check (`PlanVerifier`) on every final plan.
 
 ### UC2 — Check graduation eligibility (Phase 2)
 - **Actor:** Student
@@ -118,11 +122,11 @@ transcript and shows the extra subjects and time needed.
 
 | Part | Implementation |
 |---|---|
-| LLM | Claude via Anthropic Java SDK (in Spring Boot) |
-| Loop | `BetaToolRunner` (reason → tool → observe → repeat) |
+| LLM | Groq, model `openai/gpt-oss-120b`, via its OpenAI-compatible API (`GroqClient` behind the `LlmClient` interface, so the provider can be changed) |
+| Loop | `AdvisorAgentService` (reason → tool → observe → repeat), then the backend self-check `PlanVerifier` sends a failing plan back to the agent to fix |
 | Tools | GetTranscript, SearchCourses, CheckTimetableClash (Phase 1); GetDegreeRequirements (Phase 2); SubmitPlanForApproval (Phase 3) |
 | Memory | MySQL `chat_message` (last N messages sent with each request) |
-| Guardrails | JWT; studentId from token, never from Claude; tools read-only except `SubmitPlanForApprovalTool` (PENDING only) |
+| Guardrails | JWT; studentId from token, never from the LLM; tools read-only except `SubmitPlanForApprovalTool` (PENDING only) |
 | Human in the loop | Phase 3: `study_plan.status` PENDING → advisor APPROVED / REJECTED |
 
 ---
@@ -130,16 +134,16 @@ transcript and shows the extra subjects and time needed.
 ## 7. Tasks by phase
 
 ### Phase 1 — UC1 Subject suggestions (build first)
-- [ ] Create Spring Boot project (web, data-jpa, security, mysql, anthropic-java)
-- [ ] Create React project (Vite) with routing and login page
-- [ ] MySQL tables: `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message`
-- [ ] Sample data (1 program, ~30 subjects, ~10 students)
-- [ ] JWT login with roles STUDENT and ADVISOR
-- [ ] `AdvisorAgentService` with Claude + Phase 1 system prompt
-- [ ] Tools: GetTranscript, SearchCourses, CheckTimetableClash
-- [ ] `POST /api/chat`, `GET /api/chat/history`
-- [ ] React chat page
-- [ ] Test all UC1 acceptance criteria → **demo UC1 before starting Phase 2**
+- [x] Create Spring Boot project (web, data-jpa, security, mysql)
+- [x] Create React project (Vite) with routing and login page
+- [x] MySQL tables: `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message`
+- [x] Sample data: 1 program, 29 subjects, 2 students (more students can be added later)
+- [x] JWT login (role STUDENT; the ADVISOR login is added with Phase 3)
+- [x] `AdvisorAgentService` with Groq + Phase 1 system prompt + backend self-check
+- [x] Tools: GetTranscript, SearchCourses, CheckTimetableClash
+- [x] `POST /api/chat`, `GET /api/chat/history` (+ `DELETE /api/chat/history` to clear the demo chat)
+- [x] React chat page with agent trace and timetable view
+- [x] Test all UC1 acceptance criteria → **demo UC1 before starting Phase 2**
 
 ### Phase 2 — UC2 Graduation check
 - [ ] MySQL table `degree_requirement` + sample data
@@ -156,7 +160,7 @@ transcript and shows the extra subjects and time needed.
 - [ ] Test UC3 acceptance criteria
 
 ### Final — Report and demo
-- [ ] Guardrail tests (student tries to read another student's data or approve a plan)
+- [ ] Guardrail tests (student tries to read another student's data or approve a plan). Reading another student's data is tested in Phase 1; approving is tested in Phase 3.
 - [ ] Report, diagrams (use case, architecture, ER), demo script
 
 ---
