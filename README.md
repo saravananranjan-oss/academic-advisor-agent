@@ -6,6 +6,17 @@ and suggests next semester's subjects.
 **Built so far: Phase 1, UC1 Subject suggestions.** UC2 (graduation check) and UC3 (advisor
 approval) come later. See `PLAN.md`.
 
+## Live demo
+
+| Part | Address |
+|---|---|
+| Website (Vercel) | https://academic-advisor-agent.vercel.app |
+| Backend health check (Render) | https://academic-advisor-backend-aahs.onrender.com/api/health |
+
+Log in as `arun` or `divya`; ask the project team for the demo password. The backend runs on
+Render's free plan and sleeps when idle: open the health check about 2 minutes before a demo and
+wait for `{"status":"UP"}`. How it is deployed: [docs/DEPLOY.md](docs/DEPLOY.md).
+
 | Layer | Technology |
 |---|---|
 | Frontend | React 18 + Vite (`frontend/`) |
