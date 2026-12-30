@@ -30,7 +30,9 @@ import java.util.regex.Pattern;
 public class GroqClient implements LlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(GroqClient.class);
-    private static final int MAX_ATTEMPTS = 4;
+    /** Waits for the free tier's tokens-per-minute limit; counted apart from other errors. */
+    private static final int MAX_RATE_LIMIT_WAITS = 6;
+    private static final int MAX_OTHER_RETRIES = 3;
     private static final long MAX_WAIT_MS = 30_000;
 
     private final RestClient http;
@@ -101,8 +103,9 @@ public class GroqClient implements LlmClient {
     }
 
     private JsonNode send(ObjectNode body) {
-        RuntimeException last = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        int rateLimitWaits = 0;
+        int otherRetries = 0;
+        while (true) {
             try {
                 return http.post()
                         .uri("/chat/completions")
@@ -117,17 +120,31 @@ public class GroqClient implements LlmClient {
                 // 429 = rate limited, 5xx = Groq side, 400 tool_use_failed = model produced a bad tool call
                 boolean retryable = status == 429 || status >= 500
                         || (status == 400 && detail.contains("tool_use_failed"));
-                last = new LlmException("Groq API returned HTTP " + status + ": " + abbreviate(detail), e);
-                if (!retryable) break;
-                long waitMs = status == 429 ? retryAfterMs(e) : 1000L * attempt;
-                log.warn("Groq call failed (HTTP {}), attempt {}/{}, retrying in {} ms", status, attempt, MAX_ATTEMPTS, waitMs);
+                LlmException error = new LlmException("Groq API returned HTTP " + status + ": " + abbreviate(detail), e);
+                if (!retryable) throw error;
+                long waitMs;
+                if (status == 429 && detail.contains("per day")) {
+                    // The free tier's daily request limit: waiting minutes inside one request does not help
+                    Matcher m = TRY_AGAIN_LONG.matcher(detail);
+                    throw new LlmException("The free AI quota for today is used up. Please try again"
+                            + (m.find() ? " in " + m.group(1) : " later") + ".", e);
+                }
+                if (status == 429) {
+                    if (++rateLimitWaits > MAX_RATE_LIMIT_WAITS) throw error;
+                    waitMs = retryAfterMs(e);
+                } else {
+                    if (++otherRetries > MAX_OTHER_RETRIES) throw error;
+                    waitMs = 1000L * otherRetries;
+                }
+                log.warn("Groq call failed (HTTP {}: {}), retrying in {} ms", status, abbreviate(detail), waitMs);
                 sleep(waitMs);
             } catch (RestClientException e) {
-                last = new LlmException("Could not reach the Groq API: " + e.getMessage(), e);
-                sleep(1000L * attempt);
+                if (++otherRetries > MAX_OTHER_RETRIES) {
+                    throw new LlmException("Could not reach the Groq API: " + e.getMessage(), e);
+                }
+                sleep(1000L * otherRetries);
             }
         }
-        throw last;
     }
 
     private static String textOrNull(JsonNode node) {
@@ -156,6 +173,7 @@ public class GroqClient implements LlmClient {
     }
 
     private static final Pattern TRY_AGAIN = Pattern.compile("try again in ([0-9.]+)s");
+    private static final Pattern TRY_AGAIN_LONG = Pattern.compile("try again in ((?:\\d+h)?(?:\\d+m)?(?:[0-9.]+s)?)");
 
     private static void sleep(long ms) {
         try {

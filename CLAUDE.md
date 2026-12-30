@@ -6,11 +6,12 @@ graduation progress, and sends plans to a human advisor for approval.
 
 Read `PLAN.md` for scope, use cases and the task checklist. Tick tasks in `PLAN.md`
 when you finish them. `PLAN.md` and `AI_Academic_Advisor_Agent_v2.docx` share one
-use-case list: UC1–UC3 are built, UC4–UC5 are future enhancements.
+use-case list: UC1 is built, UC2–UC3 come next, UC4–UC5 are future enhancements.
 
 ## Build order (important)
 
-1. **Phase 1 — UC1 Subject suggestions.** Done: working end to end (see README.md for the demo).
+1. **Phase 1 — UC1 Subject suggestions.** Done: working end to end (see README.md for the demo),
+   including the fixes from the first review (time limits, core-subject warnings, memory).
 2. **Phase 2 — UC2 Graduation check.**
 3. **Phase 3 — UC3 Plan approval** (human in the loop).
 
@@ -35,11 +36,11 @@ academic-advisor-agent/
 ├── README.md
 ├── backend/                      # Spring Boot (Maven)
 │   └── src/main/java/edu/college/advisor/
-│       ├── agent/                # AdvisorAgentService, SystemPrompt, PlanVerifier
+│       ├── agent/                # AdvisorAgentService, SystemPrompt, PlanVerifier (self-check)
 │       │   └── tools/            # one class per agent tool
 │       ├── llm/                  # LlmClient interface + GroqClient
 │       ├── controller/           # REST controllers
-│       ├── service/              # business logic (non-agent)
+│       ├── service/              # business logic: PlanCheckService (plan rules), AgentMemoryService, TimeLimitParser
 │       ├── repository/           # Spring Data JPA repositories
 │       ├── entity/               # JPA entities
 │       ├── dto/                  # request/response records
@@ -96,11 +97,21 @@ Never hard-code secrets or commit `.env` files.
   only through the `llm/LlmClient` interface. `GroqClient` is the one implementation; keep
   provider details there so the provider can be swapped.
 - Model: `openai/gpt-oss-120b` by default, set with `advisor.llm.model` / `GROQ_MODEL`.
-  Groq's free tier allows about 8,000 tokens per minute: keep the system prompt and tool
-  results short, because the whole conversation is sent on every step. `GroqClient` waits
-  and retries when Groq returns 429.
-- Every final plan goes through `PlanVerifier` (backend code, not the LLM). If it finds a
-  clash, a missing prerequisite or an unchecked plan, the agent must fix it. Do not remove it.
+  Groq's free tier allows about 8,000 tokens per minute and 100 requests per day: keep the
+  system prompt and tool results short, because the whole conversation is sent on every step.
+  `GroqClient` waits and retries on the per-minute limit and stops at once on the daily one.
+- The system prompt gives the goal and the rules, not the steps: the model decides which tools
+  to call and how to fix a problem. Do not add step-by-step instructions back.
+- The plan rules live in code, in `service/PlanCheckService`: eligible courses only, every
+  eligible core subject, no clashes, inside the student's time limits, at most 24 credits.
+  `CheckTimetableClashTool` (for drafts) and `PlanVerifier` (the self-check of the final
+  answer) both use it, so they cannot disagree. A plan that breaks a rule, leaves out a core
+  subject without a warning, or drops a subject the student asked for without saying why goes
+  back to the agent. Do not remove it.
+- Memory: the last 4 chat messages, plus `agent_memory` (the last verified plan, the
+  student's time limits and the core subjects they chose to drop), which `AdvisorAgentService`
+  sends with every question. Only the
+  backend writes `agent_memory`; tools stay read-only.
 - One class per tool in `agent/tools/`, implementing `AgentTool` (name, description, JSON
   schema, `run(studentId, args)`). Tools call services/repositories — never raw SQL in tools.
 - Tools by phase:
@@ -126,12 +137,13 @@ If a change would weaken any of these, stop and ask first.
 ## Database
 
 Tables by phase:
-- Phase 1: `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message`
+- Phase 1: `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message`, `agent_memory`
 - Phase 2: `degree_requirement`
 - Phase 3: `study_plan`
 
 - `study_plan.status` is one of `PENDING`, `APPROVED`, `REJECTED`.
 - `chat_message.role` is `user` or `assistant`; load the last N messages as agent memory.
+- `agent_memory` has one row per student; "Clear chat" deletes it together with the chat.
 - Keep `schema.sql` and the JPA entities in sync. Sample data goes in `data.sql`.
 
 ## REST API

@@ -7,9 +7,10 @@ import Markdown from '../../components/Markdown.jsx';
 import TimetableGrid from '../../components/TimetableGrid.jsx';
 
 const SUGGESTIONS = [
-  'Plan my semester 5 subjects. I want Machine Learning, Web Technologies and Cloud Computing as electives.',
+  'Plan my subjects for next semester. I want Machine Learning, Web Technologies and Cloud Computing as electives.',
+  'I cannot come for classes after 1 PM. Please change my plan.',
+  'Remove Theory of Computation from my plan.',
   'Can I take Machine Learning next semester?',
-  'Suggest my semester 5 subjects.',
   'Show me the grades of student 22CS114.',
 ];
 
@@ -99,7 +100,7 @@ export default function ChatPage() {
                 {m.role === 'assistant' ? <Markdown text={m.text} /> : m.text}
               </div>
             ))}
-            {busy && <div className="m assistant working">Agent is working: calling tools and checking the plan…</div>}
+            {busy && <div className="m assistant working">Agent is working: calling tools and checking the plan… (up to a minute if the free AI limit makes it wait)</div>}
           </div>
           <div className="chips">
             {SUGGESTIONS.map((s) => (

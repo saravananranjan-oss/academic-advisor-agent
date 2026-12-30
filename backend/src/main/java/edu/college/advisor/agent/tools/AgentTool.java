@@ -20,6 +20,18 @@ public interface AgentTool {
     ToolResult run(String studentId, JsonNode arguments);
 
     /**
+     * What the agent loop knows about the current question. Built by AdvisorAgentService:
+     * studentId from the JWT, question as the student typed it, limits from memory and the question.
+     */
+    record Context(String studentId, String question, edu.college.advisor.service.TimeLimits limits,
+                   java.util.List<String> droppedCore) {}
+
+    /** Called by the agent loop. Tools that need more than the student ID override this. */
+    default ToolResult run(Context context, JsonNode arguments) {
+        return run(context.studentId(), arguments);
+    }
+
+    /**
      * @param data     what is sent back to the model (and shown in the trace)
      * @param problems issues found in the data, e.g. a missing prerequisite or a clash, for the trace
      */

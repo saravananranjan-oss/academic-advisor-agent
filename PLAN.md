@@ -26,7 +26,7 @@ works, add a graduation check and advisor approval of plans.
 
 | Feature | Use case | Actor | Phase | Status |
 |---|---|---|---|---|
-| F1 Subject suggestions | **UC1** Get subject suggestions for next semester | Student | **Phase 1 (build first)** | **Done:** working end to end with Groq |
+| F1 Subject suggestions | **UC1** Get subject suggestions for next semester | Student | **Phase 1 (build first)** | **Done:** working end to end with Groq; first review fixed (section 7) |
 | F2 Graduation check | **UC2** Check graduation eligibility | Student | Phase 2 | Not started |
 | F3 Plan approval (human in the loop) | **UC3** Submit and approve a semester plan | Student, Advisor | Phase 3 | Not started |
 | F4 At-risk alerts | **UC4** View at-risk students | Advisor | Future enhancement | Not planned |
@@ -52,6 +52,10 @@ Rule: do not start a phase until the previous phase works end to end.
   - A1: Prerequisite missing → agent explains and suggests the prerequisite subject.
   - A2: Timetable clash → agent swaps in another elective and re-checks.
   - A3: No eligible subjects → agent tells the student to meet their advisor.
+  - A4: Student gives a time limit ("I cannot come for classes after 1 PM") → the limit is
+        saved, and the agent replaces every class that ends after it.
+  - A5: Student asks to drop a core subject → the agent may, but must warn that it is required.
+  - A6: Student asks to change the last plan → the agent starts from the saved last plan.
 - **Postcondition:** Suggestions are shown in the chat and saved in `chat_message`.
   Nothing else is written.
 - **Acceptance criteria:**
@@ -61,6 +65,10 @@ Rule: do not start a phase until the previous phase works end to end.
   - [x] A student cannot see another student's transcript.
   - [x] A1 and A2 are shown in one demo: the agent finds CS511 missing MA301 and the
         CS512/CS513 Tue 10:00 clash, fixes the plan itself and re-checks it.
+  - [x] A4: no class in the final plan is outside the student's time limits (checked in code).
+  - [x] A5: a core subject left out is always shown as a warning, never as plain "verified".
+  - [x] A6: the last verified plan and the time limits are remembered across questions.
+  - [x] A subject the student asked for is never left out without a reason in the answer.
   - Checked by `AgentToolsTest`, `AdvisorAgentServiceTest`, `ChatApiTest` and the live
     `LiveGroqAgentTest`, plus the backend self-check (`PlanVerifier`) on every final plan.
 
@@ -111,7 +119,7 @@ transcript and shows the extra subjects and time needed.
 | Item | Phase 1 (UC1) | Phase 2 (UC2) | Phase 3 (UC3) |
 |---|---|---|---|
 | Agent tools | `GetTranscriptTool`, `SearchCoursesTool`, `CheckTimetableClashTool` | + `GetDegreeRequirementsTool` | + `SubmitPlanForApprovalTool` |
-| MySQL tables | `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message` | + `degree_requirement` | + `study_plan` |
+| MySQL tables | `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message`, `agent_memory` | + `degree_requirement` | + `study_plan` |
 | REST endpoints | `POST /api/auth/login`, `POST /api/chat`, `GET /api/chat/history` | (none new, uses chat) | + `GET /api/plans/my`, `GET /api/plans/pending`, `PUT /api/plans/{id}` |
 | React pages | Login, Student Chat | (none new, uses chat) | + Student My Plans, Advisor Pending Plans |
 | System prompt | Phase 1 version | + graduation-check rule | + "you cannot approve plans" rule |
@@ -123,9 +131,10 @@ transcript and shows the extra subjects and time needed.
 | Part | Implementation |
 |---|---|
 | LLM | Groq, model `openai/gpt-oss-120b`, via its OpenAI-compatible API (`GroqClient` behind the `LlmClient` interface, so the provider can be changed) |
-| Loop | `AdvisorAgentService` (reason → tool → observe → repeat), then the backend self-check `PlanVerifier` sends a failing plan back to the agent to fix |
+| Loop | `AdvisorAgentService` (reason → tool → observe → repeat). The system prompt gives the goal and rules; the model decides which tools to call and how to fix problems |
+| Self-check | `PlanCheckService` holds the plan rules in code (eligible, all core subjects, no clashes, inside the student's hours, max 24 credits). `CheckTimetableClashTool` and `PlanVerifier` both use it; `PlanVerifier` sends a failing final plan back to the agent |
 | Tools | GetTranscript, SearchCourses, CheckTimetableClash (Phase 1); GetDegreeRequirements (Phase 2); SubmitPlanForApproval (Phase 3) |
-| Memory | MySQL `chat_message` (last N messages sent with each request) |
+| Memory | MySQL `chat_message` (last 4 messages sent with each request) and `agent_memory` (last verified plan and the student's time limits, sent with every question) |
 | Guardrails | JWT; studentId from token, never from the LLM; tools read-only except `SubmitPlanForApprovalTool` (PENDING only) |
 | Human in the loop | Phase 3: `study_plan.status` PENDING → advisor APPROVED / REJECTED |
 
@@ -137,7 +146,7 @@ transcript and shows the extra subjects and time needed.
 - [x] Create Spring Boot project (web, data-jpa, security, mysql)
 - [x] Create React project (Vite) with routing and login page
 - [x] MySQL tables: `app_user`, `student`, `course`, `enrollment`, `timetable`, `chat_message`
-- [x] Sample data: 1 program, 29 subjects, 2 students (more students can be added later)
+- [x] Sample data: 1 program, 34 subjects (9 semester-5 electives), 2 students (more students can be added later)
 - [x] JWT login (role STUDENT; the ADVISOR login is added with Phase 3)
 - [x] `AdvisorAgentService` with Groq + Phase 1 system prompt + backend self-check
 - [x] Tools: GetTranscript, SearchCourses, CheckTimetableClash
@@ -145,6 +154,17 @@ transcript and shows the extra subjects and time needed.
 - [x] React chat page with agent trace and timetable view
 - [x] Test all UC1 acceptance criteria → **demo UC1 before starting Phase 2**
 
+### Phase 1 — first review fixes (do these before UC2)
+- [x] 1. Time limits: class timings in `SearchCoursesTool`; the student's limits read from their
+      message in code (`TimeLimitParser`) and checked by the tool and the self-check
+- [x] 2. Core subject dropped: tool and self-check report missing core subjects; the answer must
+      warn the student, and the UI shows "Verified, 1 warning" instead of "Fixed and verified"
+- [x] 3. Memory: `agent_memory` table keeps the last verified plan, the time limits and the core
+      subjects the student chose to drop; 4 chat messages instead of 2
+- [x] 4. System prompt rewritten as goal + rules; the self-check stays in code
+- [x] 5. Sample data: Divya has all 21 courses of semesters 1-4; 9 electives (was 4) at
+      different times
+- [x] 6. "Server is starting" message on the login page while the Render backend wakes up
 ### Phase 2 — UC2 Graduation check
 - [ ] MySQL table `degree_requirement` + sample data
 - [ ] Tool: GetDegreeRequirements
@@ -186,4 +206,5 @@ transcript and shows the extra subjects and time needed.
 | Agent suggests wrong subjects | Tools return real data; acceptance tests on sample data |
 | Too much to build | Phase order: UC1 must work before UC2 and UC3 start |
 | API cost during development | Use a smaller model while testing; set `maxTokens` |
+| Groq free tier limits (8,000 tokens per minute, 100 requests per day) | Short prompt and tool results; one question uses 3-6 requests; the app tells the student when the daily quota is used up |
 | Data privacy | studentId from JWT only; API key only on the backend |

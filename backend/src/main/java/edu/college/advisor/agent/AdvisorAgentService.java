@@ -12,7 +12,13 @@ import edu.college.advisor.entity.ChatMessage;
 import edu.college.advisor.llm.LlmClient;
 import edu.college.advisor.llm.LlmClient.LlmReply;
 import edu.college.advisor.llm.LlmClient.ToolCall;
+import edu.college.advisor.agent.tools.CheckTimetableClashTool;
+import edu.college.advisor.service.AgentMemoryService;
+import edu.college.advisor.service.AgentMemoryService.Memory;
 import edu.college.advisor.service.ChatHistoryService;
+import edu.college.advisor.service.PlanCheckService.PlanCheck;
+import edu.college.advisor.service.TimeLimitParser;
+import edu.college.advisor.service.TimeLimits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +32,9 @@ import java.util.stream.Collectors;
  * The agent: LLM + tools + loop (ReAct).
  * Each turn the model either asks for tools (we run them and send the results back) or gives
  * the final answer. The student ID comes from the caller (the JWT), never from the model.
+ *
+ * Memory: the last few chat messages, plus agent_memory (the last plan that passed the self-check
+ * and the student's time limits), which is sent to the model on every question.
  */
 @Service
 public class AdvisorAgentService {
@@ -40,10 +49,11 @@ public class AdvisorAgentService {
     private final int maxSteps;
     private final int historyMessages;
     private final PlanVerifier verifier;
+    private final AgentMemoryService memory;
     private static final int MAX_CORRECTIONS = 2;
 
     public AdvisorAgentService(LlmClient llm, List<AgentTool> tools, ChatHistoryService history, ObjectMapper mapper,
-                               PlanVerifier verifier,
+                               PlanVerifier verifier, AgentMemoryService memory,
                                @Value("${advisor.agent.max-steps}") int maxSteps,
                                @Value("${advisor.agent.history-messages}") int historyMessages) {
         this.llm = llm;
@@ -54,6 +64,7 @@ public class AdvisorAgentService {
         this.maxSteps = maxSteps;
         this.historyMessages = historyMessages;
         this.verifier = verifier;
+        this.memory = memory;
         this.toolSchemas = this.tools.values().stream().map(this::schemaOf).toList();
     }
 
@@ -63,8 +74,16 @@ public class AdvisorAgentService {
 
     public ChatResponse ask(String studentId, String question) {
         long start = System.currentTimeMillis();
+        Memory saved = memory.get(studentId);
+        // Time limits in the student's own words are read in code, so the self-check never misses them
+        TimeLimitParser.Result said = TimeLimitParser.parse(question);
+        TimeLimits limits = said.clear() ? TimeLimits.NONE : saved.limits().and(said.limits());
+        if (!limits.equals(saved.limits())) memory.saveLimits(studentId, limits);
+
         List<ObjectNode> messages = new ArrayList<>();
         messages.add(message("system", SystemPrompt.TEXT));
+        String memoryNote = memoryNote(saved, limits);
+        if (memoryNote != null) messages.add(message("system", memoryNote));
         for (ChatMessage m : history.recent(studentId, historyMessages)) {
             messages.add(message(m.getRole(), m.getContent()));
         }
@@ -76,8 +95,12 @@ public class AdvisorAgentService {
         int problems = 0;
         int tokens = 0;
         int corrections = 0;
+        int planChecks = 0;
+        int emptyReplies = 0;
         boolean planVerified = false;
-        Set<String> lastCheckedCodes = null;
+        List<String> warnings = List.of();
+        // Every problem the self-check found in this question, so a rewrite does not undo an earlier fix
+        LinkedHashSet<String> earlierIssues = new LinkedHashSet<>();
 
         for (int round = 0; round < maxSteps && answer == null; round++) {
             LlmReply reply = llm.chat(messages, toolSchemas);
@@ -85,29 +108,54 @@ public class AdvisorAgentService {
             if (reply.reasoning() != null) {
                 steps.add(AgentStep.thinking(reply.reasoning()));
             }
+            if (!reply.hasToolCalls() && (reply.content() == null || reply.content().isBlank())) {
+                // The model sometimes ends a turn with neither a tool call nor text: ask it to answer
+                if (++emptyReplies > 2) break;
+                messages.add(message("user", "[Automatic] Your reply was empty. Continue: call a tool or answer"
+                        + " the student in the required format."));
+                continue;
+            }
             if (!reply.hasToolCalls()) {
-                PlanVerifier.Verdict verdict = verifier.review(studentId, reply.content(), lastCheckedCodes);
+                PlanVerifier.Verdict reviewed = verifier.review(studentId, question, reply.content(), limits,
+                        saved.droppedCore());
+                final PlanVerifier.Verdict verdict = !reviewed.hasPlan() || planChecks > 0 ? reviewed
+                        : reviewed.withIssue("You did not check any plan with CheckTimetableClashTool. Check the"
+                            + " plan the student asked for and your final plan, and base your explanations on the results.");
                 if (verdict.hasPlan() && !verdict.passed() && corrections < MAX_CORRECTIONS) {
                     // Self-check failed: send the problems back and let the agent fix its own plan
                     corrections++;
                     steps.add(AgentStep.selfCheck("Backend self-check of the final plan " + verdict.planCodes()
                             + " failed. Sent back to the agent to fix.", verdict.issues()));
                     messages.add(message("assistant", reply.content()));
-                    messages.add(message("user", "[Automatic plan check] Your final plan is not ready: "
+                    List<String> before = earlierIssues.stream().filter(i -> !verdict.issues().contains(i)).toList();
+                    messages.add(message("user", "[Automatic plan check] Your final plan breaks these rules: "
                             + String.join(" ", verdict.issues())
-                            + " Fix the plan, call CheckTimetableClashTool with the exact final plan, then answer again"
-                            + " in the same format, and mention the fix under Problems found."));
+                            + (before.isEmpty() ? "" : " Your new answer must also still handle what was found"
+                              + " earlier: " + String.join(" ", before))
+                            + " Fix it, check the new plan, and answer again in the same format."));
+                    earlierIssues.addAll(verdict.issues());
                     continue;
                 }
+                answer = reply.content();
                 if (verdict.hasPlan()) {
                     planVerified = verdict.passed();
+                    warnings = verdict.warnings();
+                    if (planVerified) memory.savePlan(studentId, verdict.planCodes(), verdict.missingCoreCodes());
                     steps.add(AgentStep.selfCheck(verdict.passed()
-                            ? "Backend self-check passed: the final plan " + verdict.planCodes()
-                              + " has no clashes, no missing prerequisites, and matches the last timetable check."
+                            ? "Backend self-check passed: the final plan " + verdict.planCodes() + " has no clashes,"
+                              + " no missing prerequisites, " + (limits.isEmpty() ? "" : "fits the student's time limits ("
+                              + limits.describe() + "), ") + "at most 24 credits, and every core subject"
+                              + " and requested subject is in the plan or explained."
+                              + (warnings.isEmpty() ? "" : " With a warning.")
                             : "Backend self-check still failing after " + MAX_CORRECTIONS + " corrections.",
-                            verdict.issues()));
+                            verdict.issues(), warnings));
+                    if (!planVerified) {
+                        // Never hand over a broken plan as if it were fine
+                        answer = "> **This plan did not pass the automatic check.** Problems: "
+                                + String.join(" ", verdict.issues()) + " Please ask again or change your request.\n\n"
+                                + answer;
+                    }
                 }
-                answer = reply.content();
                 break;
             }
             messages.add(assistantToolCallMessage(reply));
@@ -121,16 +169,22 @@ public class AdvisorAgentService {
                             + ". Available tools: " + tools.keySet()), List.of());
                 } else {
                     try {
-                        result = tool.run(studentId, args);   // guardrail: studentId from the JWT
+                        // guardrail: studentId from the JWT, never from the model's arguments
+                        result = tool.run(new AgentTool.Context(studentId, question, limits, saved.droppedCore()), args);
                     } catch (RuntimeException e) {
                         log.warn("Tool {} failed", call.name(), e);
                         result = new ToolResult(Map.of("error", "Tool failed: " + e.getMessage()), List.of());
                     }
                 }
                 problems += result.problems().size();
-                if ("CheckTimetableClashTool".equals(call.name()) && result.data() instanceof
-                        edu.college.advisor.service.TimetableService.ClashReport report) {
-                    lastCheckedCodes = report.courses().stream().map(c -> c.code()).collect(Collectors.toSet());
+                if ("CheckTimetableClashTool".equals(call.name()) && result.data() instanceof PlanCheck) {
+                    planChecks++;
+                    // Limits the model understood from the student: saved by the backend, not by the tool
+                    TimeLimits stricter = limits.and(CheckTimetableClashTool.limitsFrom(args));
+                    if (!stricter.equals(limits)) {
+                        limits = stricter;
+                        memory.saveLimits(studentId, limits);
+                    }
                 }
                 steps.add(AgentStep.toolCall(call.name(), args, result.data(), result.problems()));
                 messages.add(toolResultMessage(call.id(), result.data()));
@@ -138,11 +192,31 @@ public class AdvisorAgentService {
         }
 
         if (answer == null) {
-            answer = "I could not finish the plan within " + maxSteps + " steps. Please ask again.";
+            answer = emptyReplies > 2
+                    ? "The AI model gave no answer. Please ask again."
+                    : "I could not finish the plan within " + maxSteps + " steps. Please ask again.";
         }
         history.saveExchange(studentId, question, answer);
         return new ChatResponse(answer, steps, llm.modelName(), toolCalls, problems,
-                planVerified, tokens, System.currentTimeMillis() - start);
+                planVerified, warnings, limits.isEmpty() ? null : limits.describe(), tokens,
+                System.currentTimeMillis() - start);
+    }
+
+    /** What the backend remembers for this student, sent to the model as a short system message. */
+    private static String memoryNote(Memory saved, TimeLimits limits) {
+        if (saved.lastPlan().isEmpty() && limits.isEmpty() && saved.droppedCore().isEmpty()) return null;
+        StringBuilder sb = new StringBuilder("Saved memory (kept by the backend, more reliable than the chat):");
+        if (!saved.lastPlan().isEmpty()) {
+            sb.append("\n- Last plan that passed the self-check: ").append(String.join(", ", saved.lastPlan()));
+        }
+        if (!saved.droppedCore().isEmpty()) {
+            sb.append("\n- Core subjects the student chose to leave out (keep them out unless asked, and warn): ")
+                    .append(String.join(", ", saved.droppedCore()));
+        }
+        if (!limits.isEmpty()) {
+            sb.append("\n- Student's time limits: ").append(limits.describe());
+        }
+        return sb.toString();
     }
 
     private ObjectNode schemaOf(AgentTool tool) {

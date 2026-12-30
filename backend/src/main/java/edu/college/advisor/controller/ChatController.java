@@ -4,6 +4,7 @@ import edu.college.advisor.agent.AdvisorAgentService;
 import edu.college.advisor.dto.ChatHistoryItem;
 import edu.college.advisor.dto.ChatRequest;
 import edu.college.advisor.dto.ChatResponse;
+import edu.college.advisor.service.AgentMemoryService;
 import edu.college.advisor.service.ChatHistoryService;
 import edu.college.advisor.service.ChatRateLimiter;
 import jakarta.validation.Valid;
@@ -22,11 +23,14 @@ public class ChatController {
     private final AdvisorAgentService agent;
     private final ChatHistoryService history;
     private final ChatRateLimiter limiter;
+    private final AgentMemoryService memory;
 
-    public ChatController(AdvisorAgentService agent, ChatHistoryService history, ChatRateLimiter limiter) {
+    public ChatController(AdvisorAgentService agent, ChatHistoryService history, ChatRateLimiter limiter,
+                          AgentMemoryService memory) {
         this.agent = agent;
         this.history = history;
         this.limiter = limiter;
+        this.memory = memory;
     }
 
     @PostMapping
@@ -48,7 +52,9 @@ public class ChatController {
 
     @DeleteMapping("/history")
     public void clear(@AuthenticationPrincipal Jwt jwt) {
-        history.clear(studentId(jwt));
+        String studentId = studentId(jwt);
+        history.clear(studentId);
+        memory.clear(studentId);   // "Clear chat" also forgets the saved plan and time limits
     }
 
     /** Guardrail: the student ID comes only from the signed token. */

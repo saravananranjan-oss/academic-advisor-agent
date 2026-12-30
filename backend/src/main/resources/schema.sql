@@ -51,3 +51,16 @@ CREATE TABLE IF NOT EXISTS chat_message (
     content    TEXT        NOT NULL,
     created_at TIMESTAMP(3) NOT NULL              -- milliseconds, so messages sort in order
 );
+
+-- Agent memory: what the agent must not forget between questions (one row per student).
+-- Saved by the backend, not by a tool: the last plan that passed the self-check and the
+-- student's time limits. Cleared together with the chat history.
+CREATE TABLE IF NOT EXISTS agent_memory (
+    student_id          VARCHAR(20) PRIMARY KEY,
+    plan_codes          VARCHAR(200),             -- comma-separated, e.g. CS501,CS502
+    latest_end_hour     INT,                      -- classes must end by this hour (24h), e.g. 13
+    earliest_start_hour INT,                      -- classes must not start before this hour
+    days_off            VARCHAR(40),              -- comma-separated, e.g. Fri
+    dropped_core        VARCHAR(100),             -- core subjects the student chose to leave out, e.g. CS503
+    updated_at          TIMESTAMP(3) NOT NULL
+);
