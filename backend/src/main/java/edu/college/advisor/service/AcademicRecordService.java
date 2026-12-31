@@ -4,9 +4,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.college.advisor.entity.Course;
 import edu.college.advisor.entity.Enrollment;
 import edu.college.advisor.entity.Student;
+import edu.college.advisor.entity.TimetableSlot;
 import edu.college.advisor.repository.CourseRepository;
 import edu.college.advisor.repository.EnrollmentRepository;
 import edu.college.advisor.repository.StudentRepository;
+import edu.college.advisor.repository.TimetableSlotRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,12 +29,14 @@ public class AcademicRecordService {
     private final StudentRepository students;
     private final CourseRepository courses;
     private final EnrollmentRepository enrollments;
+    private final TimetableSlotRepository timetable;
 
     public AcademicRecordService(StudentRepository students, CourseRepository courses,
-                                 EnrollmentRepository enrollments) {
+                                 EnrollmentRepository enrollments, TimetableSlotRepository timetable) {
         this.students = students;
         this.courses = courses;
         this.enrollments = enrollments;
+        this.timetable = timetable;
     }
 
     /** Kept compact on purpose: every tool result is sent back to the LLM on each step. */
@@ -45,9 +49,10 @@ public class AcademicRecordService {
     public static final String MISSING_PREREQUISITE = "missing prerequisite";
     public static final String ALREADY_PASSED = "already passed";
 
+    /** slots: the weekly one-hour classes, e.g. "Tue 10:00", so the agent can plan around time limits */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record CourseOffering(String code, String name, int credits, String type, String category,
-                                 List<String> missingPrerequisites, String status) {}
+                                 List<String> slots, List<String> missingPrerequisites, String status) {}
 
     public Transcript transcript(String studentId) {
         Student s = students.findById(studentId)
@@ -94,13 +99,20 @@ public class AcademicRecordService {
 
     public List<CourseOffering> offerings(String studentId, int semester) {
         Set<String> passed = passedCourseCodes(studentId);
-        return courses.findBySemesterOrderByCourseTypeAscCodeAsc(semester).stream()
+        List<Course> offered = courses.findBySemesterOrderByCourseTypeAscCodeAsc(semester);
+        Map<String, List<String>> slots = timetable.findByCourseCodeIn(offered.stream().map(Course::getCode).toList())
+                .stream()
+                .sorted(Comparator.comparing((TimetableSlot t) -> TimeLimits.DAYS.indexOf(t.getDayOfWeek()))
+                        .thenComparing(TimetableSlot::getStartHour))
+                .collect(Collectors.groupingBy(TimetableSlot::getCourseCode, LinkedHashMap::new,
+                        Collectors.mapping(TimetableSlot::label, Collectors.toList())));
+        return offered.stream()
                 .map(c -> {
                     List<String> missing = c.getPrerequisiteCodes().stream().filter(p -> !passed.contains(p)).toList();
                     boolean already = passed.contains(c.getCode());
                     String status = already ? ALREADY_PASSED : missing.isEmpty() ? ELIGIBLE : MISSING_PREREQUISITE;
                     return new CourseOffering(c.getCode(), c.getName(), c.getCredits(), c.getCourseType(),
-                            c.getCategory(), already ? List.of() : missing, status);
+                            c.getCategory(), slots.getOrDefault(c.getCode(), List.of()), already ? List.of() : missing, status);
                 })
                 .toList();
     }

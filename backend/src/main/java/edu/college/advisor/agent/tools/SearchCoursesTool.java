@@ -21,7 +21,7 @@ public class SearchCoursesTool implements AgentTool {
                 {
                   "type": "object",
                   "properties": {
-                    "semester": {"type": "integer", "description": "Semester number. Leave out for the student's next semester."}
+                    "semester": {"type": ["integer", "null"], "description": "Semester number. Leave out (or null) for the student's next semester."}
                   },
                   "additionalProperties": false
                 }

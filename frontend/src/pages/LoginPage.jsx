@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { errorMessage } from '../api/client.js';
+import ServerStatus from '../components/ServerStatus.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -32,6 +33,7 @@ export default function LoginPage() {
       <form className="panel login" onSubmit={submit}>
         <h1>AI Academic Advisor</h1>
         <p className="mute">Phase 1 · Subject suggestions (UC1)</p>
+        <ServerStatus />
         <label>
           Username
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />

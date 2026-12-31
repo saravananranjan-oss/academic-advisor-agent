@@ -30,7 +30,7 @@ class LiveGroqAgentTest {
     void agentFindsMissingPrerequisiteAndClashThenFixesThePlan() {
         history.clear("22CS101");
         ChatResponse res = agent.ask("22CS101",
-                "Plan my semester 5 subjects. I want Machine Learning, Web Technologies and Cloud Computing as electives.");
+                "Plan my subjects for next semester. I want Machine Learning, Web Technologies and Cloud Computing as electives.");
 
         assertThat(res.steps()).filteredOn(s -> "SearchCoursesTool".equals(s.tool()))
                 .anyMatch(s -> s.problems().stream().anyMatch(p -> p.contains("CS511") && p.contains("MA301")));

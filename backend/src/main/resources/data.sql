@@ -2,6 +2,9 @@
 -- Built-in problems for the demo:
 --   1. CS511 Machine Learning needs MA301, which Arun (22CS101) has NOT passed.
 --   2. CS512 Web Technologies and CS513 Cloud Computing both meet on Tue at 10:00.
+--   3. Nine electives, some in the morning and some after 1 PM, so the agent has a real
+--      choice when it must replace one (clash, or "no classes after 1 PM").
+-- Every semester-5 core course meets before 1 PM.
 
 INSERT IGNORE INTO student (id, name, program, semesters_completed, advisor_name) VALUES
 ('22CS101', 'Arun Kumar',    'B.E. Computer Science', 4, 'Dr. Meena S.'),
@@ -40,7 +43,12 @@ INSERT IGNORE INTO course (code, name, credits, course_type, semester, category,
 ('CS511', 'Machine Learning', 3, 'ELECTIVE', 5, 'AI', 'MA301,CS103'),
 ('CS512', 'Web Technologies', 3, 'ELECTIVE', 5, 'Web', 'CS204'),
 ('CS513', 'Cloud Computing', 3, 'ELECTIVE', 5, 'Cloud', 'CS205'),
-('CS514', 'Mobile App Development', 3, 'ELECTIVE', 5, 'Mobile', 'CS204');
+('CS514', 'Mobile App Development', 3, 'ELECTIVE', 5, 'Mobile', 'CS204'),
+('CS515', 'Data Mining', 3, 'ELECTIVE', 5, 'AI', 'CS205'),
+('CS516', 'Cyber Security', 3, 'ELECTIVE', 5, 'Security', 'CS202'),
+('CS517', 'Internet of Things', 3, 'ELECTIVE', 5, 'IoT', 'CS304'),
+('CS518', 'Natural Language Processing', 3, 'ELECTIVE', 5, 'AI', 'MA301,CS103'),
+('CS519', 'Software Testing', 3, 'ELECTIVE', 5, 'Software', 'CS303');
 
 INSERT IGNORE INTO timetable (course_code, day_of_week, start_hour) VALUES
 ('CS501', 'Mon', 9), ('CS501', 'Wed', 9), ('CS501', 'Fri', 9),
@@ -50,7 +58,12 @@ INSERT IGNORE INTO timetable (course_code, day_of_week, start_hour) VALUES
 ('CS511', 'Tue', 11), ('CS511', 'Thu', 11),
 ('CS512', 'Tue', 10), ('CS512', 'Fri', 11),
 ('CS513', 'Tue', 10), ('CS513', 'Thu', 14),
-('CS514', 'Mon', 14), ('CS514', 'Wed', 14);
+('CS514', 'Mon', 14), ('CS514', 'Wed', 14),
+('CS515', 'Tue', 12), ('CS515', 'Thu', 12),
+('CS516', 'Mon', 12), ('CS516', 'Wed', 12),
+('CS517', 'Tue', 14), ('CS517', 'Fri', 14),
+('CS518', 'Wed', 15), ('CS518', 'Fri', 12),
+('CS519', 'Mon', 15), ('CS519', 'Fri', 12);
 
 -- Arun Kumar (22CS101): has NOT taken MA301
 INSERT IGNORE INTO enrollment (student_id, course_code, semester, grade) VALUES
@@ -63,9 +76,14 @@ INSERT IGNORE INTO enrollment (student_id, course_code, semester, grade) VALUES
 ('22CS101', 'CS301', 4, 'B+'), ('22CS101', 'CS302', 4, 'B'), ('22CS101', 'CS303', 4, 'A'),
 ('22CS101', 'CS304', 4, 'B+'), ('22CS101', 'MA202', 4, 'B'), ('22CS101', 'HS201', 4, 'A');
 
--- Divya Prakash (22CS114): same path but HAS passed MA301 (used in the guardrail test)
+-- Divya Prakash (22CS114): all 21 courses of semesters 1-4, and she HAS passed MA301
+-- (taken early as an extra subject in semester 4). Used in the guardrail test.
 INSERT IGNORE INTO enrollment (student_id, course_code, semester, grade) VALUES
 ('22CS114', 'MA101', 1, 'A'), ('22CS114', 'CS101', 1, 'A+'), ('22CS114', 'MA102', 2, 'A'),
 ('22CS114', 'CS102', 2, 'A'), ('22CS114', 'CS103', 2, 'A'), ('22CS114', 'MA201', 3, 'B+'),
 ('22CS114', 'CS201', 3, 'A'), ('22CS114', 'CS202', 3, 'A'), ('22CS114', 'CS204', 3, 'A'),
-('22CS114', 'CS205', 3, 'B+'), ('22CS114', 'CS302', 4, 'A'), ('22CS114', 'MA301', 4, 'A');
+('22CS114', 'CS205', 3, 'B+'), ('22CS114', 'CS302', 4, 'A'), ('22CS114', 'MA301', 4, 'A'),
+('22CS114', 'PH101', 1, 'B+'), ('22CS114', 'EN101', 1, 'A'), ('22CS114', 'ME101', 1, 'B+'),
+('22CS114', 'CY101', 2, 'B'), ('22CS114', 'EE101', 2, 'A'),
+('22CS114', 'CS301', 4, 'A'), ('22CS114', 'CS303', 4, 'A+'), ('22CS114', 'CS304', 4, 'B+'),
+('22CS114', 'MA202', 4, 'A'), ('22CS114', 'HS201', 4, 'A');

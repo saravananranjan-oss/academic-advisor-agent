@@ -9,6 +9,8 @@
   --brickbg: light-dark(#fbe9e5, #3a1d16);
   --ok: light-dark(#1d6b45, #5fcf95);
   --okbg: light-dark(#e3f1e9, #16301f);
+  --warn: light-dark(#8a5300, #f2b84b);
+  --warnbg: light-dark(#fdf1dc, #33270f);
   --soft: light-dark(#f3f1ed, #1c1a17);
   --chip: light-dark(#efece7, #2b2723);
 }
@@ -115,3 +117,17 @@ details pre { max-height: 260px; overflow: auto; background: var(--soft); border
 .login label { display: grid; gap: 4px; font-weight: 500; font-size: 14px; }
 .login input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-height: 44px; }
 .error { color: var(--brick); font-weight: 700; }
+
+/* Review fixes: warnings, time limits, server start-up */
+.counters dd.warn { color: var(--warn); font-size: 15px; }
+.step.warned { border-color: var(--warn); background: var(--warnbg); }
+.step.warned .tag { color: var(--warn); }
+.warning { color: var(--warn); font-weight: 700; margin-top: 4px !important; }
+.badge.warn { background: var(--warnbg); color: var(--warn); }
+.tt td.outside { background: var(--warnbg); color: var(--warn); font-weight: 800; outline: 2px dashed var(--warn); outline-offset: -3px; }
+.server { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+.server.starting { background: var(--warnbg); border: 1px solid var(--warn); }
+.server.ready { background: var(--okbg); color: var(--ok); font-weight: 700; }
+.spinner { flex: none; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--warn); border-top-color: transparent; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

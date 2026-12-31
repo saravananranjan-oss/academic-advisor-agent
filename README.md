@@ -46,24 +46,34 @@ Student (React) ──► POST /api/chat ──► Spring Boot: studentId taken 
 
 Log in as **arun / demo123** (Arun Kumar, 22CS101) and click the first suggestion:
 
-> Plan my semester 5 subjects. I want Machine Learning, Web Technologies and Cloud Computing as electives.
+> Plan my subjects for next semester. I want Machine Learning, Web Technologies and Cloud Computing as electives.
 
-The sample data has two problems built in, and the agent handles both by itself:
+The sample data has two problems built in, and the agent handles both by itself. The system
+prompt gives it the goal and the rules (every core subject, at most 24 credits, no clashes,
+the student's hours); the agent decides which tools to call and how to fix each problem.
 
-| Step | What the agent does | Shown in the trace |
+| What the agent finds | Shown in the trace | How it fixes it (its own choice) |
 |---|---|---|
-| 1 | Calls `GetTranscriptTool` and `SearchCoursesTool` | Arun has **not** passed MA301 |
-| 2 | Sees **CS511 Machine Learning needs MA301** | Red "Problem found" |
-| 3 | Drops Machine Learning; keeps MA301 (a semester 5 core) so ML can be taken later | Reason step |
-| 4 | Calls `CheckTimetableClashTool` with Web + Cloud | Red: **CS512 and CS513 clash on Tue 10:00** |
-| 5 | Keeps Web Technologies (listed first), swaps Cloud Computing for **CS514 Mobile App Development** | Reason step |
-| 6 | Calls `CheckTimetableClashTool` again | Green: no clashes |
-| 7 | Backend self-check passes | Green "Self-check" |
+| **CS511 Machine Learning needs MA301**, which Arun has not passed | Red "Problem found" from `SearchCoursesTool` | Leaves ML out, explains why, and picks another elective |
+| **CS512 Web Technologies and CS513 Cloud Computing clash on Tue 10:00** | Red clash from `CheckTimetableClashTool` | Keeps one of them and replaces the other with an elective that fits |
+| The final plan | Green "Self-check" from the backend | |
 
 ![UC1 demo: agent trace with both problems found and fixed](docs/uc1-demo.png)
 
-The final plan has CS501, CS502, CS503, MA301, CS512 and CS514: 21 credits, no clashes.
-Click **Show this timetable** on the first clash check to see the red Tuesday 10:00 cell.
+Click **Show this timetable** on a plan check to see the week; a clash is red and a class
+outside the student's hours is amber.
+
+### Changing the plan (first review)
+
+Ask these after the first plan, in the same chat:
+
+| Ask | What happens |
+|---|---|
+| "I cannot come for classes after 1 PM. Please change my plan." | The backend reads the limit from the message, saves it, and the agent swaps every afternoon class (Cloud Computing Thu 2 PM, Mobile App Development Mon/Wed 2 PM, ...) for a morning elective. The self-check refuses any plan with a class ending after 1 PM. |
+| "Remove Theory of Computation from my plan." | The agent removes it but must warn that it is a required core subject. The trace shows **Verified, 1 warning**, not "Fixed and verified". |
+| Two other questions, then "Change the last plan: ..." | The last verified plan, the time limits and the dropped core subject are kept in `agent_memory`, so the agent starts from the right plan and does not bring Theory of Computation back. |
+
+**Clear chat** also clears the saved plan and time limits.
 
 Other suggestions to try:
 - "Can I take Machine Learning next semester?" (the missing prerequisite only)
@@ -136,19 +146,26 @@ npm run dev
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Websites allowed to call the API (your Vercel address when deployed) |
 | `PORT` | `8080` | Backend port (Render sets it) |
 
-**Groq free tier:** about 8,000 tokens per minute. One plan uses about 6,000 to 9,000 tokens, so
-if you ask twice in a row the backend waits for Groq (up to 30 seconds) and then carries on.
+**Groq free tier:** about 8,000 tokens per minute and 100 requests per day for this model. One
+question uses about 5,000 to 10,000 tokens and 3 to 6 requests, so if you ask twice in a row the
+backend waits for Groq (up to 30 seconds at a time) and then carries on. Plan for about 20 demo
+questions a day; when the daily quota is used up the chat says so and when to try again.
+
+**Sleeping backend:** on Render's free plan the backend sleeps when idle and takes 2 to 4 minutes
+to wake. The login page shows "The server is starting" until it answers, then "Server is ready".
 
 ## Tests
 
 ```bash
 cd backend
-./mvnw test                                                   # 16 tests, no Groq calls
+./mvnw test                                                   # 34 tests, no Groq calls
 GROQ_API_KEY=your-key ./mvnw test -Dgroups=live -DexcludedGroups=none   # 1 real Groq run
 ```
 
 Regular tests use H2 (in MySQL mode) and a scripted fake LLM. They cover the three tools, the
-agent loop finding and fixing both problems, the self-check rejecting a bad plan, and the
+agent loop finding and fixing both problems, the self-check rejecting a bad plan, each case from
+the first review (a class after 1 PM, a core subject dropped without a warning, the saved plan
+sent two questions later, a requested subject dropped without a reason), and the
 guardrails (a student ID in the request body or in the LLM's tool arguments is ignored; forged
 tokens are rejected).
 

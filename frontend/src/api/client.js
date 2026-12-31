@@ -4,7 +4,7 @@ import axios from 'axios';
 const client = axios.create({
   // On Vercel, VITE_API_BASE_URL is the Render backend address, e.g. https://xxx.onrender.com
   baseURL: (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, ''),
-  timeout: 120000, // Groq may ask us to wait, and a sleeping Render backend takes about a minute to wake
+  timeout: 240000, // Groq may ask us to wait (free tier: tokens per minute), and Render may be waking up
 });
 
 let onUnauthorized = () => {};
